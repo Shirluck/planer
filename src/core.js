@@ -72,9 +72,10 @@
   }
   /** @param {any} n @returns {any} */
   function normNode(n) {
-    if (n && n.type === 'folder') return { id: String(n.id || newId()), type: 'folder', ...(n.column===true ? {column:true} : {}), title: String(n.title || ''), open: n.open !== false, children: (n.children || []).map(normNode) };
+    const appearance = { ...(typeof n?.glyph === 'string' ? {glyph:n.glyph.slice(0,32)} : {}), ...(/^#[0-9a-f]{6}$/i.test(n?.tint) ? {tint:n.tint} : {}) };
+    if (n && n.type === 'folder') return { ...appearance, id: String(n.id || newId()), type: 'folder', ...(n.column===true ? {column:true} : {}), title: String(n.title || ''), open: n.open !== false, children: (n.children || []).map(normNode) };
     /** @type {any} */
-    const p = { id: String((n && n.id) || newId()), type: 'page', title: String((n && n.title) || ''), blocks: ((n && n.blocks) || []).map(normBlock) };
+    const p = { ...appearance, id: String((n && n.id) || newId()), type: 'page', title: String((n && n.title) || ''), blocks: ((n && n.blocks) || []).map(normBlock) };
     if (Array.isArray(n?.children)) p.children=n.children.map(normNode);
     if (Array.isArray(n?.tables)) p.tables=n.tables.filter(t=>t && Array.isArray(t.rows) && Array.isArray(t.columns)).map(t=>({
       id:String(t.id||newId()), columns:t.columns.map(c=>({id:String(c.id),title:String(c.title||'')})),
@@ -101,7 +102,11 @@
     }
     const undated = (Array.isArray(d.undated) ? d.undated : []).map(normTask);
     undated.forEach(/** @param {Task} t */ t => { delete t.block; });
-    return { v: 1, days, undated, hideDone: !!d.hideDone, urgentOnly: d.urgentOnly !== false, showCal: d.showCal !== false };
+    const extras = {};
+    if (Array.isArray(d.dailyTasks)) extras.dailyTasks=d.dailyTasks.filter(x=>typeof x==='string' && x.trim());
+    if (DATE_RE.test(d.routineDay) && Array.isArray(d.routineAdded)) Object.assign(extras,{routineDay:d.routineDay,routineAdded:d.routineAdded.filter(x=>typeof x==='string')});
+    if (Array.isArray(d.blockTemplates)) extras.blockTemplates=d.blockTemplates.filter(x=>typeof x?.title==='string' && Array.isArray(x.blocks)).map(x=>({id:String(x.id),title:x.title,blocks:x.blocks.map(normTimeBlock).filter(Boolean)}));
+    return { ...extras, v: 1, days, undated, hideDone: !!d.hideDone, urgentOnly: d.urgentOnly !== false, showCal: d.showCal !== false };
   }
   /** «Купить хлеб !!!» → { text: 'Купить хлеб', pri: 3 }. @param {any} raw */
   function parseNewTask(raw) {

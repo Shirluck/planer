@@ -13,6 +13,7 @@ function buildTreeCol(k, folder=null){
       h('div', { class:'col-tools' }, tool('fileplus', 'Новый файл: текст или доска', e => newFileMenu(e.currentTarget, k, folder?.id || null)), tool('folderplus', 'Новая папка', () => addNode(k, folder?.id || null, 'folder')))),
     sub, h('div', { class:'prog', style:'padding-bottom:2px' }), list);
 
+  enableTreeDrag(list,k,folder?.id);
   list.addEventListener('click', e => {
     const row = e.target.closest('.node'); if (!row || e.target.closest('.rename')) return;
     const id = row.dataset.id, loc = findNode(k, id); if (!loc) return; const n = loc.node;
@@ -84,10 +85,10 @@ function renderNode(k, n, depth, parent){
   const todos = isF || isBoard ? [] : n.blocks.filter(b => b.t === 'todo');
   const meta = isF ? (countNodes(n.children) || '') : isBoard ? (n.boardCount ? String(n.boardCount) : '') : (todos.length ? todos.filter(b => b.done).length + '/' + todos.length : '');
   const kindName = isBoard ? 'Доска' : 'Текстовый документ';
-  const row = h('div', { class:'node ' + n.type + (isBoard ? ' kind-board' : isF ? '' : ' kind-text') + (isF && n.open ? ' open' : ''), 'data-id':n.id, style:'--d:' + depth, tabindex:'0', role:'treeitem',
+  const row = h('div', { class:'node ' + n.type + (isBoard ? ' kind-board' : isF ? '' : ' kind-text') + (isF && n.open ? ' open' : ''), draggable:'true', 'data-id':n.id, style:'--d:' + depth, tabindex:'0', role:'treeitem',
       title:isF ? null : kindName + ' — дважды щёлкните, чтобы открыть', 'aria-label':isF ? null : kindName + ': ' + (n.title || 'Без названия') },
     h('span', { class:'caret' }, icon('chev', 14)),
-    h('span', { class:'n-ico' }, icon(isF ? 'folder' : isBoard ? 'board' : 'file', 17)),
+    h('span', { class:'n-ico',style:n.tint?'color:'+n.tint:null }, icon(Object.hasOwn(IC,n.glyph)?n.glyph:isF?'folder':isBoard?'board':'file',17)),
     h('span', { class:'n-title' + (n.title ? '' : ' ph') }, n.title || 'Без названия'),
     meta !== '' ? h('span', { class:'n-meta', title:isBoard ? 'Карточек на доске' : null }, meta) : null,
     h('span', { class:'n-acts' },
@@ -104,6 +105,7 @@ function nodeMenu(k, n, anchor){
   const isF = n.type === 'folder', isBoard = !isF && n.kind === 'board';
   const textLeft = !isF && isBoard && (n.blocks.some(b => b.text.trim()));
   openMenu(anchor, [
+    {icon:'palette',label:'Значок и цвет',run:()=>nodeAppearance(k,n)},
     isF ? { icon:'file', label:'Новый текстовый документ', run:() => addNode(k, n.id, 'page', 'text') } : { icon:isBoard ? 'board' : 'file', label:'Открыть', run:() => openFile(k, n.id) },
     isF ? { icon:'board', label:'Новая доска', run:() => addNode(k, n.id, 'page', 'board') } : null,
     isF ? { icon:'folderplus', label:'Новая подпапка', run:() => addNode(k, n.id, 'folder') } : null,
@@ -153,4 +155,55 @@ function moveNode(k, id, toKey){
   if (editing && editing.id === id) closeEditor();
   touch(k); touch(toKey); refreshTree(k); refreshTree(toKey);
   toast('Перенесено в «' + SECTIONS[toKey].title + '»', undo);
+}
+
+function nodeAppearance(k,n){
+  const dlg=h('dialog',{class:'pattern-box','aria-label':'Значок и цвет'});
+  const choices={folder:'Папка',file:'Документ',board:'Доска',target:'Цель',bulb:'Идея',film:'Видео',palette:'Дизайн',globe:'Сайт',clock:'Время',cal:'Календарь'};
+  let glyph=n.glyph||'',tint=n.tint;
+  const picker=h('input',{type:'color',value:tint||'#638edb','aria-label':'Цвет значка',oninput:e=>{tint=e.target.value;paint();}});
+  const grid=h('div',{class:'glyph-grid'});
+  function paint(){grid.replaceChildren(...Object.entries(choices).map(([id,label])=>h('button',{type:'button',title:label,'aria-label':label,'aria-pressed':String(glyph===id),style:tint?'color:'+tint:null,onclick:()=>{glyph=id;paint();}},icon(id,20))));}
+  function save(){const undo=undoer([k]);delete n.glyph;delete n.tint;if(glyph)n.glyph=glyph;if(tint)n.tint=tint;touch(k);refreshTree(k,n.id);dlg.close();toast('Значок изменён',undo);}
+  dlg.append(h('h2',{},'Значок и цвет'),grid,h('label',{},'Цвет ',picker),
+    h('button',{class:'tb-btn',onclick:()=>{glyph='';tint=null;save();}},'По умолчанию'),
+    h('button',{class:'tb-btn',onclick:save},'Сохранить'),h('button',{class:'tb-btn',onclick:()=>dlg.close()},'Отмена'));
+  paint();dlg.onclose=()=>dlg.remove();document.body.append(dlg);dlg.showModal();
+}
+let draggedTreeNode=null,treeMarker=null;
+function clearTreeMarker(){if(treeMarker)delete treeMarker.dataset.drop;treeMarker=null;}
+function enableTreeDrag(list,k,rootId){
+  list.addEventListener('dragstart',e=>{
+    const row=e.target.closest('.node');
+    if(!row||row.querySelector('input')||e.target.closest('button')){e.preventDefault();return;}
+    draggedTreeNode={k,id:row.dataset.id};
+    e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/x-planer-tree',row.dataset.id);
+  });
+  function target(e){
+    if(!draggedTreeNode)return null;
+    const source=findNode(draggedTreeNode.k,draggedTreeNode.id);
+    const row=e.target.closest('.node');
+    const dest=row?findNode(k,row.dataset.id):rootId?findNode(k,rootId):null;
+    if(!source || (dest&&(dest.node===source.node||dest.path.includes(source.node))))return null;
+    const rect=row?.getBoundingClientRect(),part=rect?(e.clientY-rect.top)/rect.height:0.5;
+    const inside=!row || (dest?.node.type==='folder'&&part>=0.25&&part<=0.75);
+    const arr=inside?(dest?dest.node.children:S[k].nodes):dest.arr;
+    return {source,dest,arr,mark:row||list,where:inside?'inside':part<0.5?'before':'after'};
+  }
+  list.addEventListener('dragover',e=>{
+    const t=target(e);clearTreeMarker();if(!t)return;
+    e.preventDefault();e.dataTransfer.dropEffect='move';treeMarker=t.mark;t.mark.dataset.drop=t.where;
+  });
+  list.addEventListener('dragleave',e=>{if(!list.contains(e.relatedTarget))clearTreeMarker();});
+  list.addEventListener('dragend',()=>{draggedTreeNode=null;clearTreeMarker();});
+  list.addEventListener('drop',e=>{
+    const t=target(e),from=draggedTreeNode?.k;clearTreeMarker();draggedTreeNode=null;
+    if(!t)return;e.preventDefault();
+    const keys=[...new Set([from,k])],undo=undoer(keys),{source,dest,arr,where}=t;
+    source.arr.splice(source.index,1);
+    if(where==='inside'){arr.push(source.node);if(dest)dest.node.open=true;}
+    else arr.splice(arr.indexOf(dest.node)+(where==='after'?1:0),0,source.node);
+    for(const key of keys){touch(key);refreshTree(key);}
+    toast('Положение сохранено',undo);
+  });
 }

@@ -21,6 +21,7 @@ function buildTodayCol(){
   const eye = tool('eye', 'Скрыть выполненные', () => { S.cal.hideDone = !S.cal.hideDone; touch('cal'); refreshToday(); });
   const clock = tool('clock', 'Добавить блок времени (например, 10:00–12:00)', () => blockEditor(clock, todayKey(), null));
   const more = tool('more', 'Ещё', () => openMenu(more, [
+    { icon:'list', label:'Ежедневные задачи и шаблоны', run:()=>plannerPatterns(todayKey()) },
     { icon:'clock', label:'Добавить блок времени', run:() => blockEditor(more, todayKey(), null) },
     { icon:'cal', label:'Открыть день целиком', run:() => openDay(todayKey()) },
     { icon:'eye', label:S.cal.hideDone ? 'Показать выполненные' : 'Скрыть выполненные', run:() => eye.click() },
@@ -33,7 +34,7 @@ function buildTodayCol(){
   const root = h('section', { class:'col', 'data-key':'day', 'aria-label':cfg.title },
     h('div', { class:'col-head' },
       h('div', { class:'col-title' }, h('span', { class:'ico' }, icon(cfg.icon, 19)), h('h2', {}, cfg.title)),
-      h('div', { class:'col-tools' }, clock, eye, more)),
+      h('div', { class:'col-tools' }, tool('list','Ежедневные задачи и шаблоны',()=>plannerPatterns(todayKey())), clock, eye, more)),
     sub, h('div', { class:'prog' }, h('div', { class:'bar' }, bar), n), list, form, undatedSection);
   bindTaskList(list);
   bindTaskList(undatedList);
@@ -53,6 +54,7 @@ function overdueTasks(){
 }
 function refreshToday(){
   const c = cols.day; if (!c) return;
+  applyDailyTasks();
   const today = todayKey(), items = dayItems(today), hide = S.cal.hideDone;
   updateProgress();
   c.eye.replaceChildren(icon(hide ? 'eyeoff' : 'eye', 17));
@@ -208,7 +210,7 @@ function openDay(date, focusId){
   const next = h('button', { class:'tool', type:'button', 'aria-label':'Следующий день', title:'Следующий день (Alt+→)', onclick:() => shiftDay(1) }, icon('chev', 17));
   const blockBtn = h('button', { class:'sheet-board day-block-btn', type:'button', title:'Добавить блок времени (например, 10:00–12:00)', onclick:() => { if (dayView && dayView.date) blockEditor(blockBtn, dayView.date, null); } }, icon('clock', 16), 'Блок времени');
   const sheet = h('div', { class:'sheet day-sheet', 'data-key':'week', role:'dialog', 'aria-modal':'true', 'aria-label':'План на день' },
-    h('div', { class:'sheet-top' }, crumbs, h('div', { class:'col-tools' }, blockBtn, prev, next, tool('x', 'Закрыть (Esc)', () => closeDay()))),
+    h('div', { class:'sheet-top' }, crumbs, h('div', { class:'col-tools' }, tool('list','Шаблоны дня',()=>{if(dayView?.date)plannerPatterns(dayView.date);else toast('Сначала выберите дату');}), blockBtn, prev, next, tool('x', 'Закрыть (Esc)', () => closeDay()))),
     h('div', { class:'day-head' }, h('div', { class:'day-titles' }, title, rel), h('div', { class:'prog' }, h('div', { class:'bar' }, bar), n)),
     list, form,
     h('div', { class:'sheet-foot' },

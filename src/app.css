@@ -693,3 +693,15 @@ body:has(.tsel-bar) .toast{bottom:78px}   /* уведомление не зак�
 .brain-board[data-game=sort]{grid-template-columns:1fr 1fr}
 .brain-board[data-game=math]{grid-template-columns:repeat(4,1fr)}
 @media(prefers-reduced-motion:reduce){.pair-flip{transition:none}}
+
+.pattern-box{width:min(440px,92vw);max-height:85vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:18px}
+.pattern-box::backdrop{background:#0005}
+.pattern-box h2{font-size:17px;margin:12px 0}.pattern-box p,.pattern-list small{color:var(--muted)}
+.pattern-box textarea,.pattern-box input:not([type=color]){display:block;width:100%;border:1px solid var(--line-2);background:var(--panel-2);color:inherit;border-radius:6px;padding:8px;font:inherit}
+.pattern-box button{margin:4px 3px 4px 0}.pattern-list>div{display:flex;align-items:center;gap:6px}.pattern-list small{flex:1}
+.glyph-grid{display:grid;grid-template-columns:repeat(5,1fr)}
+.glyph-grid button{background:var(--panel-2);color:inherit;border:1px solid var(--line);border-radius:8px;padding:8px}
+.glyph-grid button[aria-pressed=true]{outline:2px solid currentColor}
+.tree [data-drop=before]{box-shadow:inset 0 2px var(--accent)}
+.tree [data-drop=after]{box-shadow:inset 0 -2px var(--accent)}
+.tree[data-drop=inside],.tree [data-drop=inside]{outline:2px solid var(--accent);outline-offset:-2px}
