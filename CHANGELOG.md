@@ -8,6 +8,8 @@
 
 ## [Не выпущено]
 
+## [2.15.0] — 2026-12-02
+
 - Ежедневный список задач и именованные шаблоны блоков времени доступны из «Сегодня» и окна дня.
 - Папкам, текстам и доскам можно выбрать значок и цвет. Элементы дерева перетаскиваются между папками и колонками с отменой переноса.
 
@@ -150,7 +152,8 @@
   медиа-хранилище, редактор зарисовок, ассистент с инструментами для досок.
 - Установщик и portable-версия для Windows, автотесты.
 
-[Не выпущено]: https://github.com/Shirluck/planer/compare/v2.14.1...HEAD
+[Не выпущено]: https://github.com/Shirluck/planer/compare/v2.15.0...HEAD
+[2.15.0]: https://github.com/Shirluck/planer/compare/v2.14.1...v2.15.0
 [2.14.1]: https://github.com/Shirluck/planer/compare/v2.14.0...v2.14.1
 [2.14.0]: https://github.com/Shirluck/planer/compare/v2.13.1...v2.14.0
 [2.13.1]: https://github.com/Shirluck/planer/compare/v2.13.0...v2.13.1
