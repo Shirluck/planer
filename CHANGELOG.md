@@ -8,6 +8,8 @@
 
 ## [Не выпущено]
 
+## [2.16.0] — 2026-12-07
+
 - В настройках синхронизации появились ручной обмен, проверка чтения и записи, путь к общей папке и отметка активности второго ПК. Отсутствующее вложение больше не задерживает получение задач. Можно выбрать саму папку Planer-Sync-v1.
 
 ## [2.15.0] — 2026-12-02
@@ -154,7 +156,8 @@
   медиа-хранилище, редактор зарисовок, ассистент с инструментами для досок.
 - Установщик и portable-версия для Windows, автотесты.
 
-[Не выпущено]: https://github.com/Shirluck/planer/compare/v2.15.0...HEAD
+[Не выпущено]: https://github.com/Shirluck/planer/compare/v2.16.0...HEAD
+[2.16.0]: https://github.com/Shirluck/planer/compare/v2.15.0...v2.16.0
 [2.15.0]: https://github.com/Shirluck/planer/compare/v2.14.1...v2.15.0
 [2.14.1]: https://github.com/Shirluck/planer/compare/v2.14.0...v2.14.1
 [2.14.0]: https://github.com/Shirluck/planer/compare/v2.13.1...v2.14.0
