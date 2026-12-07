@@ -415,6 +415,11 @@ ipcMain.handle('anthropic:cancel', (_e, rid) => { const c = inflight.get(rid); i
 
 /* ---------- окно и меню ---------- */
 let peerSync = null;
+ipcMain.handle('sync:now', async e => {
+  if(e.sender!==win?.webContents)return;
+  await peerSync.tick();return peerSync.state();
+});
+ipcMain.handle('sync:check', e => e.sender===win?.webContents ? peerSync.check() : null);
 ipcMain.handle('sync:get', () => peerSync.state());
 ipcMain.handle('sync:setup', async (e, enable) => {
   if (!win || e.sender !== win.webContents || typeof enable !== 'boolean') return;

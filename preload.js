@@ -89,6 +89,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   sync: {
     get: () => ipcRenderer.invoke('sync:get'),
+    now: () => ipcRenderer.invoke('sync:now'),
+    check: () => ipcRenderer.invoke('sync:check'),
     setup: enable => ipcRenderer.invoke('sync:setup',enable),
     onState: cb => ipcRenderer.on('sync:state', (_e,state) => cb(state)),
     onChanged: cb => ipcRenderer.on('sync:changed', (_e,paths) => cb(paths))

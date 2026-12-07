@@ -18,6 +18,8 @@ test('два независимых профиля обмениваются пр
     sync.setup(share);return {store,sync,mediaDir};
   }
   const a=peer('a'),b=peer('b');
+  b.sync.setup(path.join(share,'Planer-Sync-v1'));
+  assert.equal(b.sync.state().root,a.sync.state().root);
   const bytes=Buffer.from('fixture'),id=crypto.createHash('sha256').update(bytes).digest('hex');
   fs.writeFileSync(path.join(a.mediaDir,id+'.png'),bytes);
   a.store.set(doc,{items:[{id:'card',mediaId:id,x:0,y:0}]});
@@ -29,6 +31,19 @@ test('два независимых профиля обмениваются пр
   await a.sync.tick();await b.sync.tick();await a.sync.tick();
   assert.deepEqual(a.store.get(doc).items[0],{id:'card',mediaId:id,x:10,y:20});
   assert.deepEqual(b.store.get(doc),a.store.get(doc));
+  const diagnostic=await b.sync.check();
+  assert.match(diagnostic.diagnostic,/Чтение и запись работают/);
+  assert.match(diagnostic.diagnostic,/недавно подключался/);
+  const aCfg=JSON.parse(fs.readFileSync(path.join(root,'a','peer-sync.json'),'utf8'));
+  const published=path.join(aCfg.root,aCfg.id+'.json');
+  const snapshot=JSON.parse(fs.readFileSync(published,'utf8'));
+  snapshot.assets.push('b'.repeat(64)+'.jpg');
+  snapshot.docs["board-test"].items[0].x=77;
+  fs.writeFileSync(published,JSON.stringify(snapshot));
+  await b.sync.tick();
+  assert.equal(b.store.get(doc).items[0].x,77);
+  assert.match(b.sync.state().text,/отсутствуют вложения: 1/);
+  a.store.set(doc,snapshot.docs["board-test"]);await a.sync.tick();await b.sync.tick();
   b.store.remove(doc);await b.sync.tick();await a.sync.tick();
   assert.equal(a.store.get(doc),null);
 });
