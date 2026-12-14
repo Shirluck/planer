@@ -1,6 +1,6 @@
 {
   "name": "planer-desktop",
-  "version": "2.16.0",
+  "version": "2.17.0",
   "description": "Планер — личный планировщик для Windows: календарь задач, доски в стиле Milanote, таймеры для фокусировки и ИИ-ассистент",
   "author": "Shirluck (https://github.com/Shirluck)",
   "license": "MIT",
@@ -81,7 +81,15 @@
       "src/**/*.{js,css}",
       "build/icon.png",
       "build/icon.ico",
-      {"from":"node_modules/pdfjs-dist","to":"build/pdf","filter":["build/pdf.min.mjs","build/pdf.worker.min.mjs","LICENSE"]},
+      {
+        "from": "node_modules/pdfjs-dist",
+        "to": "build/pdf",
+        "filter": [
+          "build/pdf.min.mjs",
+          "build/pdf.worker.min.mjs",
+          "LICENSE"
+        ]
+      },
       "package.json",
       "!**/*.map"
     ],
