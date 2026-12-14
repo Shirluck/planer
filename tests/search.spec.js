@@ -14,7 +14,7 @@ test('поиск находит задачи, страницы, карточки
     });
     // текстовая страница с текстом
     await addPage(page, 'plans', 'Отпуск', 'text');
-    await page.locator('.node.page', { hasText: 'Отпуск' }).dblclick();
+    await page.locator('.node.page', { hasText: 'Отпуск' }).locator('.n-ico').click();
     await page.locator('.ne .nb').first().click();
     await page.keyboard.type('Посчитать бюджет поездки');
     await page.keyboard.press('Escape');

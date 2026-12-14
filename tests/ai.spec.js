@@ -21,25 +21,23 @@ test('ассистент читает доску, смотрит картинк�
     // поддельный API: сценарий из четырёх ответов
     await app.evaluate(({ ipcMain }, taskId) => {
       globalThis.__reqs = [];
-      ipcMain.removeHandler('key:has'); ipcMain.handle('key:has', () => true);
-      ipcMain.removeHandler('anthropic');
-      ipcMain.handle('anthropic', (_e, _rid, body) => {
+      ipcMain.removeHandler('cc:run');
+      ipcMain.handle('cc:run', (_e, _rid, body) => {
         globalThis.__reqs.push(JSON.parse(JSON.stringify(body)));
         const n = globalThis.__reqs.length;
-        const use = (id, name, input) => ({ ok: true, status: 200, data: { stop_reason: 'tool_use', content: [{ type: 'tool_use', id, name, input }] } });
+        const use = (id, name, input) => ({ ok: true, structured:{reply:'',tool_calls:[{name,input}]} });
         if (n === 1) return use('t1', 'read_board', { pageId: taskId });
         if (n === 2) {
-          const last = body.messages[body.messages.length - 1].content[0].content;
+          const last = body.content.find(x=>x.text.includes(' → ')).text.split(' → ').at(-1);
           const card = JSON.parse(last).cards.find(c => c.type === 'image');
           return use('t2', 'look_at_image', { cardId: card.id });
         }
         if (n === 3) return use('t3', 'add_board_card', { pageId: taskId, type: 'checklist', text: 'Что купить\n[ ] Фасады\n[x] Смеситель' });
         if (n === 4) return use('t4', 'add_task', { date: 'tomorrow', text: 'Заказать фасады', priority: 3 });
-        return { ok: true, status: 200, data: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'На фото горы и солнце. Добавил чек-лист.' }] } };
+        return { ok: true, structured:{reply:'На фото горы и солнце. Добавил чек-лист.',tool_calls:[]} };
       });
     }, taskId);
 
-    await page.evaluate(() => window.electronAPI.ai.set({ mode: 'api' }));   // этот сценарий — через ключ API
     await page.click('#aiBtn');
     await page.fill('.ai-in', 'Посмотри картинку на доске ремонта и составь список покупок');
     await page.keyboard.press('Enter');
@@ -50,19 +48,17 @@ test('ассистент читает доску, смотрит картинк�
 
     const reqs = await app.evaluate(() => globalThis.__reqs);
     expect(reqs).toHaveLength(5);
-    const prompt = reqs[0].messages[reqs[0].messages.length - 1].content;
+    const prompt = reqs[0].content[0].text;
     expect(prompt).toContain('read_board');
     expect(prompt).toContain('{доска: карточек 2}');
     expect(prompt).toContain('== КАЛЕНДАРЬ');
-    expect(reqs[0].tools.map(t => t.name)).toEqual(expect.arrayContaining(['read_board', 'add_board_card', 'look_at_image', 'add_task', 'move_task']));
+    expect(reqs[0].toolNames).toEqual(expect.arrayContaining(['read_board', 'add_board_card', 'look_at_image', 'add_task', 'move_task']));
     // задача от ассистента легла на завтрашнюю дату и стала срочной
     const cal = await waitCal(page, c => c.days[isoDay(1)] && c.days[isoDay(1)].items.some(t => t.text === 'Заказать фасады'));
     expect(cal.days[isoDay(1)].items.find(t => t.text === 'Заказать фасады').pri).toBe(3);
     await expect(page.locator('.act', { hasText: 'Добавлено на завтра' })).toHaveCount(1);
     // третий запрос несёт результат look_at_image с блоком image
-    const tr = reqs[2].messages[reqs[2].messages.length - 1].content[0];
-    expect(tr.type).toBe('tool_result');
-    const img = tr.content.find(b => b.type === 'image');
+    const img = reqs[2].content.find(b => b.type === 'image');
     expect(img.source.media_type).toBe('image/jpeg');
     const jpeg = Buffer.from(img.source.data, 'base64');
     expect(jpeg[0]).toBe(0xFF); expect(jpeg[1]).toBe(0xD8);

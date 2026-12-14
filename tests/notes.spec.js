@@ -6,7 +6,7 @@ const { tmpDataDir, rmDir, launch, closeApp, addPage, DOC } = require('./helpers
 const blocks = page => page.evaluate(() => editNode().blocks.map(b => [b.t, b.text, b.ind || 0, !!b.done]));
 async function openText(page, title) {
   const id = await addPage(page, 'ideas', title, 'text');
-  await page.locator('.node[data-id="' + id + '"] .n-title').dblclick();
+  await page.locator('.node[data-id="' + id + '"] .n-ico').click();
   await expect(page.locator('.ne')).toBeVisible();
   return id;
 }
@@ -103,7 +103,7 @@ test('старая страница с блоком «h» открывается
       S.ideas.nodes.push({ id: 'old1', type: 'page', kind: 'text', title: 'Старая', blocks: [{ id: 'a', t: 'h', text: 'Заголовок', done: false }, { id: 'b', t: 'todo', text: 'дело', done: true }] });
       S.ideas = normalize('ideas', S.ideas); touch('ideas'); refreshTree('ideas');
     });
-    await page.locator('.node[data-id=old1] .n-title').dblclick();
+    await page.locator('.node[data-id=old1] .n-ico').click();
     await expect(page.locator('.ne .nb').first()).toHaveAttribute('data-t', 'h2');
     const read = await page.evaluate(async () => { const t = aiTools(document.createElement('div')).find(x => x.name === 'read_page'); return t.execute({ id: 'old1' }); });
     expect(read.markdown).toBe('## Заголовок\n- [x] дело');

@@ -72,21 +72,3 @@ test('задачи, страницы и папки работают как ра�
     expect(fs.existsSync(path.join(dir, 'backups', today))).toBe(true);
   } finally { await closeApp(app); rmDir(dir); }
 });
-
-test('смена ключа API: диалог из меню и сохранение в основном процессе', async () => {
-  const dir = tmpDataDir('key');
-  const { app, page } = await launch(dir);
-  try {
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('ask-key'));
-    await expect(page.locator('.pk-box')).toBeVisible();
-    await page.fill('.pk-in', 'sk-ant-test-0123456789-abcdefghij');
-    await page.click('.pk-ok');
-    await expect(page.locator('.pk-box')).toHaveCount(0);
-    expect(await page.evaluate(() => window.electronAPI.hasKey())).toBe(true);
-    expect(fs.existsSync(path.join(dir, 'api-key.bin'))).toBe(true);
-    const raw = fs.readFileSync(path.join(dir, 'api-key.bin'));
-    expect(raw.toString('latin1')).not.toContain('sk-ant-test-0123456789');   // ключ зашифрован safeStorage
-    await page.evaluate(() => window.electronAPI.clearKey());
-    expect(await page.evaluate(() => window.electronAPI.hasKey())).toBe(false);
-  } finally { await closeApp(app); rmDir(dir); }
-});

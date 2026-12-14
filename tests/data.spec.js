@@ -33,7 +33,7 @@ test('миграция старого planner-data.json без потерь и �
     const pg = page.locator('.col[data-key=plans] .node.page', { hasText: 'Старая задача' });
     await expect(pg.locator('.n-meta')).toHaveText('2');
     await expect(pg).toHaveClass(/kind-board/);
-    await pg.locator('.n-title').dblclick();
+    await pg.locator('.n-ico').click();
     await expect(page.locator('.bd-card')).toHaveCount(2);
     await expect(page.locator('.bd-card.t-note')).toContainText('Заметка со старой доски');
     await page.keyboard.press('Escape');

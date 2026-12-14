@@ -2,42 +2,56 @@
   const api = window.electronAPI;
   const button = document.querySelector('#developmentBtn');
   button.append(icon('globe', 17), h('span', {class:'tm-btn-name'}, 'Развитие'));
-  const path = 'data/users/local/planner-development';
+  const path = 'data/users/local/planner-research';
   const sections = [
-    ['design', 'Для дизайнера', 'Дизайн'],
-    ['science', 'Для общего развития', 'Научно-популярное'],
-    ['trend', 'В тренде', 'Популярное за сутки']
+    ['design', 'Дизайн и визуальные коммуникации'],
+    ['science', 'Восприятие и мышление'],
+    ['trend', 'Искусство и технологии']
   ];
-
+  const ocad = {
+    design:{title:'Как объяснить сложную процедуру без общего языка',summary:'Автор предлагает создавать инфографику вместе с людьми, которые будут ею пользоваться. Сначала участники разбирают шаги процедуры, затем дизайнеры и сотрудники службы собирают схему и уточняют её по отзывам. Это проект методики, проверка ещё предстоит.',source:'OCAD University · Магистерская работа, 2026',url:'https://openresearch.ocadu.ca/id/eprint/5191/'},
+    science:{title:'Что останется от интерфейса без различий в цвете',summary:'У разных зрителей могут сливаться разные пары оттенков. Руководство предлагает проверять контраст текста и фона уже при подборе палитры. Попробуйте убрать цвет из макета и проверить, различимы ли состояния элементов.',source:'OCAD University · Руководство, 2021',url:'https://openresearch.ocadu.ca/id/eprint/3416/'},
+    trend:{title:'Как проектировать жесты в VR',summary:'Вместо переноса плоского меню в виртуальную среду автор исследует управление через ощущение положения собственных рук. Для проверки взаимодействий он использует игру в VR и предлагает сопоставлять отзывы участников с данными об их движениях.',source:'OCAD University · Исследовательская работа, 2026',url:'https://openresearch.ocadu.ca/id/eprint/5007/'}
+  };
   function displayDate(key) {
     return new Date(key + 'T12:00:00').toLocaleDateString('ru-RU', {day:'numeric', month:'long'});
   }
-  function snippet(html) {
-    const entities = {amp:'&', lt:'<', gt:'>', quot:'"', apos:"'", nbsp:' ', laquo:'«', raquo:'»', mdash:'—', ndash:'–'};
-    const text = html.replace(/<[^>]*>/g, ' ').replace(/&([a-z]+);/gi, (raw, name) => entities[name] ?? raw)
-      .replace(/\s+/g, ' ').replace(/\s*Читать (далее|дальше).*$/i, '').trim();
-    return text.length > 360 ? text.slice(0, 357).replace(/\s+\S*$/, '') + '…' : text;
-  }
-  function feedEntries(xml, gallery) {
-    if (/<!DOCTYPE/i.test(xml)) return [];
-    const doc = new DOMParser().parseFromString(xml, 'application/xml');
-    if (doc.querySelector('parsererror')) return [];
-    const entries = [];
-    for (const item of doc.querySelectorAll('channel > item')) {
-      const field = name => item.querySelector(name)?.textContent.trim() || '';
-      const pattern = gallery ? /^https:\/\/www\.behance\.net\/(gallery\/\d+\/[\w%.-]+)\/?$/i :
-        /^https:\/\/habr\.com\/(ru\/(?:companies\/[\w-]+\/)?(?:articles|news|blog)\/\d+)\/?(?:\?[^#]*)?$/i;
-      const link = field('link').match(pattern);
-      if (!link) continue;
-      const html = field('description');
-      const image = html.match(/<img\b[^>]*?\ssrc\s*=\s*["']([^"']+)["']/i);
-      const title = field('title').slice(0, 240), summary = snippet(html);
-      if (title && (gallery || summary)) entries.push({
-        title, summary, url:(gallery?'https://www.behance.net/':'https://habr.com/') + link[1] + '/',
-        imageUrl:image?.[1].replace(/&amp;/g,'&') || ''
-      });
+  function galleryEntries(xml, used){
+    if (/<!DOCTYPE/i.test(xml))return [];
+    const doc=new DOMParser().parseFromString(xml,'application/xml');
+    if(doc.querySelector('parsererror'))return [];
+    const entries=[];
+    for(const item of doc.querySelectorAll('channel > item')){
+      const field=name=>item.querySelector(name)?.textContent.trim()||'';
+      const url=field('link').replace(/\/$/,'');
+      if(!/^https:\/\/www\.behance\.net\/gallery\/\d+\/[\w%.-]+$/i.test(url))continue;
+      const title=field('title').replace(/&amp;/g,'&').slice(0,240);
+      const html=field('description');
+      const imageUrl=html.match(/<img\b[^>]*?\ssrc\s*=\s*["']([^"']+)["']/i)?.[1].replace(/&amp;/g,'&')||'';
+      const text=title+' '+html.replace(/<[^>]*>/g,' ');
+      const group=/\b(motion|animation|animated|showreel|vfx|mograph)\b/i.test(title) ||
+        /\b(motion (graphics?|design|identity)|[23]d animation|animated (film|short|logo)|showreel|kinetic typography|vfx|mograph)\b|анимаци|моушн/i.test(text)?0:
+        /\b(design\w*|brand\w*|rebrand\w*|identity|typography|packaging|poster\w*|ui|ux|webdesign)\b|дизайн|айдентик/i.test(text)?1:2;
+      if(title&&!/\?{3}/.test(title)&&!entries.some(p=>p.url===url))entries.push({url,title,imageUrl,group});
     }
-    return entries;
+    if(!entries.length)return [];
+    const picks=[];
+    function pick(pool,label,random=false){
+      const fresh=pool.filter(x=>!used.has(x.url));
+      const options=fresh.length?fresh:pool;
+      const entry=options[random?Math.floor(Math.random()*options.length):0];
+      if(entry){picks.push({...entry,label});used.add(entry.url);}
+    }
+    pick(entries.filter(x=>x.group===0).concat([
+      {title:'Showreel 2025 · Denis Driancourt',url:'https://www.behance.net/gallery/241860171/Showreel-2025-Motion-Design'},
+      {title:'Motion Showreel 2025',url:'https://www.behance.net/gallery/227882403/Motion-Showreel-2025'}
+    ]),'Моушн-дизайн');
+    pick(entries.filter(x=>x.group===1).concat([
+      {title:'Aurne Hotel · Branding Project',url:'https://www.behance.net/gallery/259563573/Aurne-Hotel-Branding-Project'},
+      {title:'Vanilla · Rebranding',url:'https://www.behance.net/gallery/255391653/Vanilla-Rebranding'}
+    ]),'Дизайн');
+    pick(entries.filter(x=>!picks.some(p=>p.url===x.url)),'Случайная работа',true);
+    return picks;
   }
   function picture(card) {
     if (!/^[a-f0-9]{64}$/.test(card.imageId || '')) return null;
@@ -50,27 +64,25 @@
     const history = await api.dbGet(path) || {};
     const cards = {...history[day]};
     const used = new Set(Object.values(history).flatMap(row => Object.values(row).flat().map(card => card.url)));
-    const sources = sections.map(([key])=>key).reverse().concat('behance');
-    const missing = sources.filter(key=>!cards[key] || (key!=='behance' && cards[key].imageUrl===undefined));
-    const feeds = await Promise.allSettled(missing.map(key=>api.developmentFeed(key)));
-    let changed = false;
-    for (const [i,key] of missing.entries()) {
-      if (feeds[i].status!=='fulfilled') continue;
-      const gallery=key==='behance', entries=feedEntries(feeds[i].value,gallery);
-      if (cards[key]) {
-        const same=entries.find(a=>a.url===cards[key].url);
-        cards[key]={...cards[key],imageUrl:same?.imageUrl || ''};
-      } else {
-        const picks=[];
-        for (const article of entries) {
-          if (used.has(article.url)) continue;
-          picks.push(article);used.add(article.url);
-          if(picks.length===(gallery?3:1))break;
-        }
-        if(!picks.length)continue;
-        cards[key]=gallery?picks:picks[0];
+    const missing=[...sections.map(([key])=>key),'behance'].filter(key=>!cards[key]);
+    let changed=false;
+    await Promise.all(missing.map(async key=>{
+      let feed;
+      try{feed=await api.developmentFeed(key);}catch{return;}
+      if(key==='behance'){
+        const picks=galleryEntries(feed,used);
+        if(picks.length)cards.behance=picks;
+      }else{
+        const article=feed.find(x=>!used.has(x.url));
+        if(article){cards[key]=article;used.add(article.url);}
       }
-      changed=true;
+      if(cards[key])changed=true;
+    }));
+    const featured=sections[Math.floor(Date.parse(day)/86400000)%sections.length][0];
+    for(const [key] of sections){
+      if((!cards[key] || (key===featured&&!history[day]?.[key]))&&!used.has(ocad[key].url)){
+        cards[key]=ocad[key];changed=true;
+      }
     }
     await Promise.all(Object.values(cards).flat().map(async article=>{
       if(article.imageUrl && !article.imageId){
@@ -105,7 +117,7 @@
         const today = history[day] || {};
         body.replaceChildren();
         const previous = Object.keys(history).filter(k => k < day).sort().reverse();
-        for (const [key, label, source] of sections) {
+        for (const [key, label] of sections) {
           const from = today[key] ? day : previous.find(k => history[k][key]);
           const article = from && history[from][key];
           const card = h('section', {class:'dev-card'}, h('small', {}, label));
@@ -114,17 +126,17 @@
             card.append(h('h3', {}, article.title), h('p', {}, article.summary));
             if (from !== day) card.append(h('p', {class:'st-note'}, 'Сохранено за '+displayDate(from)));
             card.append(h('button', {type:'button', class:'tb-btn', onclick:()=>api.openUrl(article.url)},
-              'Хабр · '+source+' ↗'));
+              article.source+' ↗'));
           } else card.append(h('p', {}, 'Свежий материал пока недоступен.'));
           body.append(card);
         }
         const galleryDay=today.behance?day:previous.find(k=>history[k].behance);
-        const gallery=h('section',{class:'dev-gallery'},h('h3',{},'Работы с Behance'),h('small',{},'Выбор редакции Behance'));
+        const gallery=h('section',{class:'dev-gallery'},h('h3',{},'Работы с Behance'));
         if(galleryDay){
           if(galleryDay!==day)gallery.append(h('p',{class:'st-note'},'Сохранено за '+displayDate(galleryDay)));
           const projects=h('div',{class:'dev-projects'});
           for(const p of history[galleryDay].behance){
-            projects.append(h('button',{type:'button',class:'dev-project',onclick:()=>api.openUrl(p.url)},picture(p),h('strong',{},p.title)));
+            projects.append(h('button',{type:'button',class:'dev-project',onclick:()=>api.openUrl(p.url)},picture(p),h('small',{},p.label),h('strong',{},p.title)));
           }
           gallery.append(projects);
         }else gallery.append(h('p',{},'Подборка работ пока недоступна.'));

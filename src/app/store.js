@@ -23,9 +23,9 @@ function showBanner(msg){ const b = $('#banner'); b.textContent = msg; b.hidden 
 async function initBackend(){
   let db = null, uid = null;
   try {
-    if (window.claude && window.claude.use) {
-      db = await window.claude.use('db');
-      const user = await window.claude.use('user');
+    if (window.planer && window.planer.use) {
+      db = await window.planer.use('db');
+      const user = await window.planer.use('user');
       uid = user ? await user.id() : null;
     }
   } catch (e) { db = null; }

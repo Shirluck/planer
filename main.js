@@ -1,17 +1,16 @@
-// Основной процесс: окно, хранение данных (документы + медиа), ассистент (подписка Claude через Claude Code
-// или ключ API Anthropic), превью ссылок, трей и мини-окно «Сегодня», таймеры, оформление, автозапуск, резервные копии.
+// Планер. Основной процесс.
 // @ts-check
-const { app, BrowserWindow, Menu, Tray, ipcMain, shell, safeStorage, protocol, dialog, clipboard, nativeImage, nativeTheme, Notification, screen, powerMonitor } = require('electron');
+const { app, BrowserWindow, Menu, Tray, ipcMain, shell, protocol, dialog, clipboard, nativeImage, nativeTheme, Notification, screen, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { createStore, writeAtomic, humanFsError } = require('./lib/store');
 const { createMedia, sniff } = require('./lib/media');
 const { createLinkPreview } = require('./lib/linkpreview');
-const { createClaudeCode } = require('./lib/claudecode');
+const { createCodex } = require('./lib/codex');
 const { createTimers } = require('./lib/timers');
 const { createBackups } = require('./lib/backups');
 const { fmtClock, fmtDuration } = require('./src/core.js');
-const { fetchDevelopmentFeed, developmentCover } = require('./lib/development');
+const { fetchDevelopmentFeed, developmentCover, treeLogo } = require('./lib/development');
 
 // Одинаковая папка данных и в режиме разработки, и в собранном приложении:
 //   Windows: %APPDATA%\Planer     macOS: ~/Library/Application Support/Planer     Linux: ~/.config/Planer
@@ -40,7 +39,6 @@ ipcMain.handle('location:cancel', ev => {
   if (win && ev.sender === win.webContents) dataLocation.cancel();
   return dataLocation.state();
 });
-const keyFile = () => path.join(dir(), 'api-key.bin');
 const iconFile = path.join(__dirname, 'build', 'icon.png');
 // На Windows окна и трей берут .ico с готовыми маленькими размерами (16–256 px, подогнаны под пиксели) —
 // так значок в панели задач и в трее совпадает с ярлыком; из PNG 1024 px Windows уменьшала бы сама, и он выглядел бы иначе.
@@ -50,7 +48,7 @@ const appIcon = () => (process.platform === 'win32' && fs.existsSync(icoFile) ? 
 let win = null;
 /** @type {BrowserWindow|null} */
 let mini = null;
-let store = null, media = null, linkPreview = null, claudeCode = null, timers = null, backups = null;
+let store = null, media = null, linkPreview = null, codexClient = null, timers = null, backups = null;
 const notices = [];
 const TIMERS_DOC = 'data/users/local/planner-timers';
 const startHidden = process.argv.includes('--hidden');   // автозапуск с Windows: сразу в трей, без окна
@@ -74,7 +72,7 @@ function initStorage() {
   }
   media = createMedia(dir(), { nativeImage });
   linkPreview = createLinkPreview({ media, allowLocal: process.env.PLANER_ALLOW_LOCAL_PREVIEW === '1' });
-  claudeCode = createClaudeCode({ workDir: path.join(dir(), 'claude-work'), getCustomPath: () => readSettings().claudePath || null });
+  codexClient = createCodex({ workDir: app.getPath('temp'), getCustomPath: () => readSettings().codexPath || null });
   backups = createBackups({ dir: dir(), store });
   timers = createTimers({
     load: () => store.get(TIMERS_DOC),
@@ -91,10 +89,7 @@ function initStorage() {
 }
 
 /* ---------- настройки ассистента ---------- */
-// settings.json: { aiMode: 'claude-code' | 'api', ccModel: 'sonnet' | 'opus' | 'haiku', claudePath? }
-// Без настройки: есть сохранённый ключ API — работаем через него, иначе через подписку Claude (Claude Code).
 const settingsFile = () => path.join(dir(), 'settings.json');
-const CC_MODELS = ['sonnet', 'opus', 'haiku'];
 function readSettings() {
   try { const s = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); return s && typeof s === 'object' ? s : {}; } catch (_) { return {}; }
 }
@@ -103,23 +98,7 @@ function writeSettings(patch) {
   writeAtomic(settingsFile(), Buffer.from(JSON.stringify(s, null, 2), 'utf8'));
   return s;
 }
-function aiState() {
-  const s = readSettings();
-  const mode = s.aiMode === 'api' || s.aiMode === 'claude-code' ? s.aiMode : (readKey() ? 'api' : 'claude-code');
-  return { mode, model: CC_MODELS.includes(s.ccModel) ? s.ccModel : 'sonnet' };
-}
-function setAi(patch) {
-  const p = {};
-  if (patch && (patch.mode === 'api' || patch.mode === 'claude-code')) p.aiMode = patch.mode;
-  if (patch && CC_MODELS.includes(patch.model)) p.ccModel = patch.model;
-  if (Object.keys(p).length) writeSettings(p);
-  buildMenu();
-  const st = aiState();
-  sendToPage('ai:state', st);
-  return st;
-}
-ipcMain.handle('ai:get', () => aiState());
-ipcMain.handle('ai:set', (_e, patch) => setAi(patch));
+ipcMain.handle('ai:get', () => ({mode:'codex'}));
 
 /* ---------- оформление: тема, размер интерфейса, компактный режим ---------- */
 // settings.json: { theme: 'system' | 'light' | 'dark', zoom: 0.8…1.5, compact: boolean }
@@ -263,7 +242,7 @@ ipcMain.handle('mini:openMain', (e, what) => {
 });
 ipcMain.handle('mini:hide', e => { if (mini && e.sender === mini.webContents) mini.hide(); return true; });
 
-/* ---------- ассистент через подписку Claude (локальный Claude Code) ---------- */
+/* ---------- ассистент через ChatGPT (локальный Codex) ---------- */
 const IMG_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 function ccRequest(req) {
   const r = req || {};
@@ -279,27 +258,30 @@ function ccRequest(req) {
   }).filter(Boolean);
   if (!content.length) throw new Error('empty request');
   if (size > 24e6) throw new Error('request too large');
-  return { system, content, toolNames: names, model: aiState().model };
+  return { system, content, toolNames: names, style:r.style===true };
 }
-ipcMain.handle('cc:status', () => claudeCode.status());
+ipcMain.handle('cc:status', () => codexClient.status());
 ipcMain.handle('cc:run', async (_e, rid, req) => {
+  if(_e.sender!==win?.webContents)return {ok:false,code:'bad_request'};
   let q; try { q = ccRequest(req); } catch (e) { return { ok: false, code: 'bad_request', error: String(e.message || e) }; }
-  return claudeCode.run(String(rid || '').slice(0, 80) || 'x', q);
+  return codexClient.run(String(rid || '').slice(0, 80) || 'x', q);
 });
-ipcMain.handle('cc:cancel', (_e, rid) => claudeCode.cancel(String(rid || '')));
-ipcMain.handle('cc:login', () => claudeCode.openLogin());
-ipcMain.handle('cc:pickPath', async () => {
-  const r = await dialog.showOpenDialog(win, { title: 'Где находится Claude Code (claude.exe)?', properties: ['openFile'],
-    filters: process.platform === 'win32' ? [{ name: 'claude.exe', extensions: ['exe'] }] : [] });
+ipcMain.handle('cc:cancel', (_e, rid) => codexClient.cancel(String(rid || '')));
+ipcMain.handle('cc:login', () => codexClient.openLogin());
+ipcMain.handle('cc:pickPath', async e => {
+  if(e.sender!==win?.webContents)return {ok:false};
+  const r = await dialog.showOpenDialog(win, { title: 'Где находится Codex (codex.exe)?', properties: ['openFile'],
+    filters: process.platform === 'win32' ? [{ name: 'codex.exe', extensions: ['exe'] }] : [] });
   if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
   const f = r.filePaths[0];
-  if (!/^claude(\.exe)?$/i.test(path.basename(f))) return { ok: false, error: 'Нужен файл claude.exe (Claude Code).' };
-  writeSettings({ claudePath: f });
+  if (!/^codex(\.exe)?$/i.test(path.basename(f))) return { ok: false, error: 'Нужен файл codex.exe (Codex).' };
+  writeSettings({ codexPath: f });
   return { ok: true, path: f };
 });
 
 const docPath = p => { if (!store.validPath(p)) throw new Error('bad path'); return p; };
 ipcMain.handle('db:get', (_e, p) => store.get(docPath(p)));
+ipcMain.handle('tree:logo', (event, name) => event.sender === win?.webContents ? treeLogo(name, media) : null);
 ipcMain.handle('development:cover', (event, url) => event.sender === win?.webContents ? developmentCover(url, media) : null);
 ipcMain.handle('development:feed', (event, category) => {
   if (event.sender !== win?.webContents) throw Error('Недоступно для этого окна');
@@ -366,52 +348,7 @@ ipcMain.handle('app:openUrl', async (_e, url) => {
   } catch (_) { return false; }
 });
 ipcMain.handle('app:notices', () => notices.splice(0));
-ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataDir: dir(), schema: store.SCHEMA }));
-
-/* ---------- ключ API ---------- */
-function readKey() {
-  try {
-    const buf = fs.readFileSync(keyFile());
-    if (!buf.length) return null;
-    return buf[0] === 1 ? safeStorage.decryptString(buf.subarray(1)) : buf.subarray(1).toString('utf8');
-  } catch (e) { return null; }
-}
-function writeKey(k) {
-  const enc = safeStorage.isEncryptionAvailable();
-  const body = enc ? Buffer.concat([Buffer.from([1]), safeStorage.encryptString(k)])
-                   : Buffer.concat([Buffer.from([0]), Buffer.from(k, 'utf8')]);
-  writeAtomic(keyFile(), body, 0o600);
-}
-const clearKey = () => { try { fs.unlinkSync(keyFile()); } catch (_) {} };
-ipcMain.handle('key:has', () => !!readKey());
-ipcMain.handle('key:set', (_e, k) => { if (typeof k !== 'string' || k.length < 20 || k.length > 400) throw new Error('bad key'); writeKey(k.trim()); setAi({}); return true; });
-ipcMain.handle('key:clear', () => { clearKey(); setAi({}); return true; });
-
-/* ---------- запросы к API Anthropic (ключ не покидает основной процесс) ---------- */
-const inflight = new Map();
-ipcMain.handle('anthropic', async (_e, rid, body) => {
-  const key = readKey();
-  if (!key) return { ok: false, status: 401, data: { error: { message: 'Нет ключа API' } } };
-  const b = body || {};
-  const payload = { model: b.model, max_tokens: b.max_tokens, messages: b.messages };
-  if (Array.isArray(b.tools) && b.tools.length) payload.tools = b.tools;
-  const ctrl = new AbortController();
-  inflight.set(rid, ctrl);
-  try {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify(payload),
-      signal: ctrl.signal
-    });
-    let json = null;
-    try { json = await r.json(); } catch (_) {}
-    return { ok: r.ok, status: r.status, data: json };
-  } catch (e) {
-    return { ok: false, status: 0, aborted: ctrl.signal.aborted, data: { error: { message: String((e && e.message) || e) } } };
-  } finally { inflight.delete(rid); }
-});
-ipcMain.handle('anthropic:cancel', (_e, rid) => { const c = inflight.get(rid); if (c) c.abort(); return true; });
+ipcMain.handle('app:info', () => ({ packaged:app.isPackaged, version: app.getVersion(), dataDir: dir(), schema: store.SCHEMA }));
 
 /* ---------- окно и меню ---------- */
 let peerSync = null;
@@ -647,7 +584,7 @@ function showAbout() {
   });
 }
 function buildMenu() {
-  const ai = aiState(), ui = uiState(), auto = autostartState();
+  const ui = uiState(), auto = autostartState();
   /** @type {Electron.MenuItemConstructorOptions[]} */
   const view = [
     { label: 'Найти… (Ctrl+K)', click: () => pageCommand('search') },
@@ -682,14 +619,7 @@ function buildMenu() {
       { type: 'separator' },
     ] },
     { label: 'Ассистент', submenu: [
-      { label: 'Через подписку Claude (Claude Code)', type: 'radio', checked: ai.mode === 'claude-code', click: () => setAi({ mode: 'claude-code' }) },
-      { label: 'Через ключ API Anthropic', type: 'radio', checked: ai.mode === 'api', click: () => setAi({ mode: 'api' }) },
-      { type: 'separator' },
-      { label: 'Подключение и вход в Claude…', click: () => { showWindow(); sendToPage('ai-settings'); } },
-      { type: 'separator' },
-      { label: 'Ключ API Anthropic…', click: () => sendToPage('ask-key') },
-      { label: 'Удалить сохранённый ключ', click: () => { clearKey(); setAi({}); } },
-      { label: 'Создать ключ (console.anthropic.com)', click: () => shell.openExternal('https://console.anthropic.com/settings/keys') }
+      { label: 'Подключение и вход в ChatGPT…', click: () => { showWindow(); sendToPage('ai-settings'); } }
     ] },
     { label: 'Данные', submenu: [
       { label: 'Восстановить из копии…', click: () => pageCommand('restore') },
@@ -751,6 +681,6 @@ if (!app.requestSingleInstanceLock()) {
     powerMonitor.on('resume', () => { if (timers) timers.check(); });
     app.on('activate', () => showWindow());
   });
-  app.on('before-quit', () => { quitting = true; try { if (claudeCode) claudeCode.cancelAll(); if (timers) timers.dispose(); if (store) store.flush(); if (media) media.saveIndex(); } catch (_) {} });
+  app.on('before-quit', () => { quitting = true; try { if (codexClient) codexClient.cancelAll(); if (timers) timers.dispose(); if (store) store.flush(); if (media) media.saveIndex(); } catch (_) {} });
   app.on('window-all-closed', () => { if (!isMac) app.quit(); });
 }

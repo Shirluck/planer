@@ -40,18 +40,13 @@
   Рисование от руки: режим `B.draw` (`toggleDraw`, `startInk`, `commitInk`, `startErase`), живой слой `B.inkLive`, панель `B.inkBar`.
 - `src/sketch.js` — редактор зарисовок `PlanerSketch.open(opts)` → Promise; общие `drawStrokes`, `drawBackground`.
 - `mini.html`, `src/mini.js`, `src/mini.css` — мини-окно «Сегодня»: своих данных нет, всё через `electronAPI.mini.call` → основной процесс → главное окно.
-- `shim.js` — `window.claude.use('db' | 'user' | 'sample' | 'assistant')` поверх Electron; инструмент может вернуть `{ __content: [блоки] }` (картинка для модели).
-  `sample` в режиме `claude-code` (`sampleClaudeCode`): каждый шаг — новый запуск Claude Code, весь ход работы одним сообщением,
-  ответ модели — JSON `{reply, tool_calls}`; в режиме `api` — обычный tool use через `anthropic` IPC. Здесь же окно «Ассистент: подключение».
-- `lib/claudecode.js` — поиск `claude.exe` (настройка → PATH → `~/.local/bin` → `%LOCALAPPDATA%\Claude-Data\*\claude-code\<версия>\*\`),
-  `status()` (`auth status`), `run()` (`-p`, stream-json, `--tools ""`, `--setting-sources ""`, `--json-schema`), `openLogin()`.
-  Дочернему процессу не передаются переменные `ANTHROPIC_*`/`CLAUDE*` (кроме `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_GIT_BASH_PATH`).
-  Тесты подменяют его через `PLANER_CLAUDE_CMD` на `tests/fake-claude.js`.
+- `shim.js` — `window.planer.use` для локального хранилища и ассистента. `lib/codex.js` запускает Codex после проверки входа ChatGPT. Тестовый процесс — `tests/fake-codex.js`.
+- `src/app/brand.js` — стили папок и файлов, параметры проверяются в `normBrand`. В запрос оформления включаются только переданные пользователем материалы и выбранные цвета.
 - `lib/timers.js` — таймеры в основном процессе (точно и в трее): шаблоны в документе `planner-timers`, запущенные — только в памяти.
 - `lib/backups.js` — список копий (`docs-ГГГГ-ММ-ДД`, `manual-…`, `before-restore-…`), чтение, `snapshot`, `restore` (сначала копия текущего).
 - `preload.js` — `window.electronAPI` (contextBridge); пути файлов извлекаются здесь (`webUtils.getPathForFile`), страница путей не видит.
 - `main.js` — главное окно и мини-окно, меню, трей (щелчок → мини-окно, двойной → главное; крестик/свернуть → трей, выход из меню трея),
-  IPC, ключ API, запросы к api.anthropic.com, режим ассистента (`ai:get|set`, `cc:*`), превью ссылок, оформление (`ui:*`: `nativeTheme`,
+  IPC, ChatGPT (`ai:get`, `cc:*`), превью ссылок, оформление (`ui:*`: `nativeTheme`,
   zoom), автозапуск (`autostart:*`, `--hidden`), таймеры (`timer:*`), копии (`backup:*`), пересылка мини-окна (`mini:*`);
   перед скрытием и закрытием — `app:flush`. `PLANER_SMOKE=1` — проверка собранного exe (`smoke.json` и выход).
 - `lib/store.js` — документы `docs/<путь с __>.json`, атомарная запись, миграция `planner-data.json` (schema 2), ежедневные копии (раз в час проверка).
@@ -67,7 +62,7 @@
   Задачу ищет `findTask(id)` → `{date, arr, i, t}` (`date` null = «Без даты»); изменения → `touch('cal')` + `refreshCal()`.
   Старые `planner-day`/`planner-week` переносит `migrateLegacy()` (один раз, если `planner-cal` ещё нет): day → сегодня, week → undated.
 - Разделы `plans`/`ideas`: `{ nodes: [папка {id,type:'folder',title,open,children} | файл {id,type:'page',kind:'text'|'board',title,blocks:[…], boardCount?, boardId?}] }`.
-  `kind` определяет, что открывает двойной щелчок (`openFile`): текст — редактор страницы, доска — `openNodeBoard`. Содержимое обоих видов хранится независимо.
+  `kind` определяет, что открывает щелчок по значку (`openFile`): текст — редактор страницы, доска — `openNodeBoard`. Содержимое обоих видов хранится независимо.
   Карточка-ссылка на доске хранит превью: `ptitle, desc, site, kind, image` (mediaId), `pv` ('ok'|'fail'), `pvUrl`, `pvAt`.
 - Доска принадлежит странице: документ `board-<boardId || id страницы>` = `{ v:1, view:{x,y,zoom}, items:[{id,type,x,y,w,h,z,…}] }`;
   типы `note|checklist|image|video|sketch|link|ink`. В board.js «taskId» — это ключ доски (см. `ownerKey`, `findOwner`).
@@ -79,9 +74,9 @@
   `done` только у `todo`; `emoji` только у `callout`. Старые блоки без форматирования читаются как есть.
 - Таймеры: документ `planner-timers` = `{ v:1, presets:[{id,title,ms}], sound:'bell'|'soft'|'alarm'|'beep', volume 0..1, repeat 1..10 }`.
 - «Моушн»: документ `planner-tools` = `{ v:1, links:[{id,title,url}] }` (через `extraStore`); вкладка, fps и параметры — `localStorage` `planer-motion`.
-- На диске: `%APPDATA%\Planer\` (`docs/`, `media/`, `backups/`, `planer-meta.json`, `api-key.bin`, `claude-work/`,
-  `settings.json` = `{aiMode:'claude-code'|'api', ccModel, claudePath?, theme:'system'|'light'|'dark', zoom 0.8…1.5, compact, autostart}`).
-  `PLANER_DATA_DIR` — другая папка (тесты). Без `aiMode`: есть ключ → `api`, иначе `claude-code`.
+- На диске: `%APPDATA%\Planer\` (`docs/`, `media/`, `backups/`, `planer-meta.json`,
+  `settings.json` = `{codexPath?, theme:'system'|'light'|'dark', zoom 0.8…1.5, compact, autostart}`).
+  `PLANER_DATA_DIR` — другая папка (тесты).
 - Любое изменение раздела: изменить `S[k]`, вызвать `touch(k)`, затем `refreshSection(k)`. На доске — через `change()` или `scheduleSave()`.
 
 ## Правила
@@ -93,8 +88,7 @@
   в основном процессе. IPC проверяет входные данные; запросы `mini:*` принимаются только от мини-окна.
   Сборка: Electron fuses (`package.json` → `build.electronFuses`): без RunAsNode, NODE_OPTIONS и `--inspect`, только `app.asar` с проверкой
   целостности. `GrantFileProtocolExtraPrivileges` оставлен включённым — без него страница не грузится из asar по `file://`.
-- Без внешних шрифтов, CDN и телеметрии. Сеть — только ассистент (api.anthropic.com из основного процесса или сам Claude Code
-  по подписке пользователя) и превью ссылок, которые пользователь сам добавил на доску
+- Без внешних шрифтов, CDN и телеметрии. Сеть — Codex, обновления, OpenAlex, Behance, выбранные логотипы Iconify и превью ссылок, которые пользователь сам добавил на доску
   (`lib/linkpreview.js`: http/https, без адресов локальной сети, лимиты времени и размера, картинка — в медиа-хранилище).
 - Тема: `nativeTheme.themeSource` в основном процессе + `data-theme` на странице; новые цвета — только токенами из `src/tokens.css`.
 - Клавиши проверяй по `e.code` (раскладка может быть русской). Тексты интерфейса на русском; без `alert/confirm/prompt`

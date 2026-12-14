@@ -51,7 +51,7 @@ test.describe.serial('Безопасность', () => {
       out.url2 = await api.openUrl('javascript:alert(1)');
       out.cc = await api.ai.ccRun('x', { content: 'нет блоков', system: 1 });
       out.cc2 = await api.ai.ccRun('y', { content: [{ type: 'image', source: { type: 'url', url: 'file:///C:/x.png' } }] });
-      out.mode = (await api.ai.set({ mode: 'evil', model: 'gpt' }));
+      out.mode = (await api.ai.get());
       return out;
     });
     expect(r.db).toBe('rejected');
@@ -65,9 +65,9 @@ test.describe.serial('Безопасность', () => {
     expect(r.exe.ok).toBe(false); expect(r.exe.error).toMatch(/не поддерживается/);
     expect(r.html.ok).toBe(false);
     expect(r.url).toBe(false); expect(r.url2).toBe(false);
-    expect(r.cc).toMatchObject({ ok: false, code: 'bad_request' });     // запросы к Claude Code проверяются в основном процессе
+    expect(r.cc).toMatchObject({ ok: false, code: 'bad_request' });     // запросы к Codex проверяются в основном процессе
     expect(r.cc2).toMatchObject({ ok: false, code: 'bad_request' });
-    expect(r.mode).toEqual({ mode: 'claude-code', model: 'sonnet' });
+    expect(r.mode).toEqual({ mode: 'codex' });
     await expect(page.locator('.col')).toHaveCount(4);          // приложение живо
   });
 

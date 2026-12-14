@@ -88,7 +88,8 @@ function sha256(file) { return crypto.createHash('sha256').update(fs.readFileSyn
   const gh = findGh();
   if (!gh) fail('не найден GitHub CLI (gh). Установка: winget install --id GitHub.cli');
   if (sh(gh, ['auth', 'status']).status !== 0) fail('GitHub CLI не выполнил вход: gh auth login --web --scopes workflow');
-  if (isWin) {   // сборка перезаписывает dist\win-unpacked — запущенный оттуда Планер держит файлы
+  const syncOnly = args.includes('--sync-only');
+  if (isWin && !syncOnly) {   // сборка перезаписывает dist\win-unpacked — запущенный оттуда Планер держит файлы
     const ps = "(Get-Process -Name Planer -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '" + path.join(ROOT, 'dist').replace(/'/g, "''") + "\\*' } | Measure-Object).Count";
     const r = sh('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps]);
     if (Number(String(r.stdout).trim()) > 0) fail('Планер запущен из папки dist — закройте его (значок в трее → «Выйти из Планера»): сборка перезаписывает его файлы.');
@@ -135,14 +136,16 @@ function sha256(file) { return crypto.createHash('sha256').update(fs.readFileSyn
     if (!npm('version', version, '--no-git-tag-version', '--allow-same-version')) { restore(); fail('npm version не сработал.'); }
     fs.writeFileSync(CHANGELOG, newMd);
   }
-  step('Тесты: типы, модульные, сквозные (≈2 мин)');
-  const syncOnly = args.includes('--sync-only');
+  step(syncOnly?'Проверка синхронизации':'Тесты: типы, модульные, сквозные (≈2 мин)');
   if (!(syncOnly ? sh(process.execPath,['--test','tests/unit/peer-sync.test.js'],{stdio:'inherit'}).status === 0 : npm('test'))) { restore(); fail('тесты не прошли — выпуск остановлен, версия не изменена.'); }
   step('Сборка установщика и portable-версии');
-  if (!npm('run', 'dist')) { restore(); fail('сборка не удалась.'); }
-  step('Проверка собранной программы');
+  const output=syncOnly?'dist/releases/'+version:'dist';
+  if (!npm('run', 'dist', '--', '--config.directories.output='+output)) { restore(); fail('сборка не удалась.'); }
+  step(syncOnly?'Проверка состава обновления и контрольных сумм':'Проверка собранной программы');
   if (!syncOnly && !npm('run', 'test:packaged')) { restore(); fail('собранная программа не прошла проверку.'); }
-  const dist = path.join(ROOT, 'dist');
+  const dist = path.join(ROOT, output);
+  const packed=require('@electron/asar').listPackage(path.join(dist,'win-unpacked','resources','app.asar')).map(p=>p.replaceAll('\\','/'));
+  for(const name of ['/build/pdf/build/pdf.min.mjs','/build/pdf/build/pdf.worker.min.mjs','/lib/codex.js','/src/app/brand.js'])if(!packed.includes(name)){restore();fail('Нет файла в сборке: '+name);}
   const assets = ['Planer-Setup-' + version + '.exe', 'Planer-' + version + '-portable.exe', 'latest.yml', 'Planer-Setup-' + version + '.exe.blockmap'].map(f => path.join(dist, f));
   for (const f of assets) if (!fs.existsSync(f)) { restore(); fail('нет файла сборки ' + f); }
   const manifest = fs.readFileSync(path.join(dist, 'latest.yml'), 'utf8');

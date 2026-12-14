@@ -70,9 +70,18 @@
     if (t === 'callout') o.emoji = typeof b.emoji === 'string' && b.emoji.trim() && b.emoji.length <= 8 ? b.emoji.trim() : '💡';
     return o;
   }
+  function normBrand(b) {
+    if(!b||!['background','gradient','tile','accent','ink'].every(k=>typeof b[k]==='string'&&/^#[a-f0-9]{6}$/i.test(b[k])))return null;
+    const clamp=(v,max,def=0)=>Number.isFinite(v)?Math.min(max,Math.max(0,Math.round(v))):def;
+    return {name:String(b.name||'Мой стиль').slice(0,48),background:b.background,gradient:b.gradient,tile:b.tile,accent:b.accent,ink:b.ink,
+      motif:['stripes','grid','dots','plain','slash'].includes(b.motif)?b.motif:'plain',
+      radius:clamp(b.radius,24,12),angle:clamp(b.angle,360,135),outline:clamp(b.outline,3,1),bold:!!b.bold,
+      intensity:clamp(b.intensity,100,85),inherit:b.inherit!==false};
+  }
   /** @param {any} n @returns {any} */
   function normNode(n) {
-    const appearance = { ...(typeof n?.glyph === 'string' ? {glyph:n.glyph.slice(0,32)} : {}), ...(/^#[0-9a-f]{6}$/i.test(n?.tint) ? {tint:n.tint} : {}) };
+    const brand=normBrand(n?.brand);
+    const appearance = { ...(brand?{brand}:{}), ...(typeof n?.glyph === 'string' ? {glyph:n.glyph.slice(0,32)} : {}), ...(/^#[0-9a-f]{6}$/i.test(n?.tint) ? {tint:n.tint} : {}), ...(/^[a-f0-9]{64}$/.test(n?.logoId) ? {logoId:n.logoId} : {}) };
     if (n && n.type === 'folder') return { ...appearance, id: String(n.id || newId()), type: 'folder', ...(n.column===true ? {column:true} : {}), title: String(n.title || ''), open: n.open !== false, children: (n.children || []).map(normNode) };
     /** @type {any} */
     const p = { ...appearance, id: String((n && n.id) || newId()), type: 'page', title: String((n && n.title) || ''), blocks: ((n && n.blocks) || []).map(normBlock) };
@@ -375,7 +384,7 @@
     newId, DATE_RE, TIME_RE, BLOCK_TYPES, BLOCK_COLOR_IDS, INDENTABLE, blockType,
     parseInline, inlineToMd, mdEscape, mdPlain, blocksToMarkdown, markdownToBlocks,
     pad2, dkey, todayKey, parseKey, isDateKey, addDays, mondayOf, monthOf, addMonths, cap, plural,
-    normTask, normTimeBlock, normBlock, normNode, normCal, parseNewTask,
+    normTask, normTimeBlock, normBlock, normNode, normBrand, normCal, parseNewTask,
     normSearch, searchTokens, matchScore, matchRanges, snippet, search,
     SOUNDS, TIMER_MIN, TIMER_MAX, fmtClock, fmtDuration, parseDuration, DEFAULT_PRESETS, normPreset, normTimers
   };

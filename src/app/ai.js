@@ -9,7 +9,7 @@ const aiPanel = $('#aiPanel'), aiBtn = $('#aiBtn');
 let aiMsgs, aiIn, aiSendBtn, aiChips, aiModeBtn;
 function showAiMode(s){
   aiMode = s && s.mode;
-  if (aiModeBtn) aiModeBtn.textContent = aiMode === 'claude-code' ? 'через подписку Claude' + (s.model && s.model !== 'sonnet' ? ' · ' + s.model[0].toUpperCase() + s.model.slice(1) : '') : 'через ключ API';
+  if(aiModeBtn)aiModeBtn.textContent='ChatGPT · Codex';
 }
 
 const inlineMd = t => t.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
@@ -299,15 +299,14 @@ async function aiSend(text){
     const code = e && e.code, stopped = (aiCtrl && aiCtrl.signal.aborted) || code === 'aborted';
     const partial = e && e.text ? mdLite(e.text) : '';
     const why = stopped ? 'Остановлено.'
-      : code === 'cc_login' ? 'Claude Code не выполнил вход в ваш аккаунт Claude. Войдите один раз — дальше ассистент будет работать по вашей подписке.'
-      : code === 'cc_missing' ? 'Не найден Claude Code — через него ассистент работает по подписке Claude.'
-      : code === 'not_granted' ? 'Нет доступа к ИИ: проверьте ключ API и повторите.'
-      : code === 'rate_limited' ? (aiMode === 'claude-code' ? 'Лимит подписки Claude временно исчерпан — попробуйте позже.' : 'Слишком много запросов — подождите немного.')
+      : code === 'cc_login' ? 'Войдите в ChatGPT через Codex.'
+      : code === 'cc_missing' ? 'Установите Codex или выберите его в настройках подключения.'
+      : code === 'rate_limited' ? 'Лимит Codex исчерпан. Попробуйте позже.'
       : 'Не удалось получить ответ. Попробуйте ещё раз.';
     md.innerHTML = partial + '<p><i>' + why + '</i></p>';
-    if (!stopped && aiMode === 'claude-code' && code === 'unavailable' && e.message) md.append(h('p', { class:'ai-err' }, String(e.message).slice(0, 300)));
+    if (!stopped && aiMode === 'codex' && code === 'unavailable' && e.message) md.append(h('p', { class:'ai-err' }, String(e.message).slice(0, 300)));
     if (!stopped && assistant && (code === 'cc_login' || code === 'cc_missing' || code === 'not_granted'))
-      md.append(h('button', { class:'ai-fix', type:'button', onclick:() => assistant.openSettings() }, code === 'cc_login' ? 'Войти в Claude…' : 'Настроить подключение…'));
+      md.append(h('button', { class:'ai-fix', type:'button', onclick:() => assistant.openSettings() }, code === 'cc_login' ? 'Войти в ChatGPT…' : 'Настроить подключение…'));
   } finally {
     aiBusy = false; aiCtrl = null;
     aiSendBtn.replaceChildren(icon('up', 18)); aiSendBtn.setAttribute('aria-label', 'Отправить');
@@ -315,11 +314,11 @@ async function aiSend(text){
   }
 }
 async function initAI(){
-  try { if (window.claude && window.claude.use) sample = await window.claude.use('sample'); } catch (e) { sample = null; }
+  try { if (window.planer && window.planer.use) sample = await window.planer.use('sample'); } catch (e) { sample = null; }
   if (!sample) return;
-  try { assistant = await window.claude.use('assistant'); } catch (e) { assistant = null; }
+  try { assistant = await window.planer.use('assistant'); } catch (e) { assistant = null; }
   buildAiPanel();
-  if (assistant) { assistant.onState(showAiMode); assistant.get().then(showAiMode, () => {}); }
+  if (assistant) { assistant.get().then(showAiMode, () => {}); }
   aiBtn.append(icon('spark', 15), 'Ассистент'); aiBtn.hidden = false;
   aiBtn.addEventListener('click', () => aiPanel.classList.contains('open') ? closeAi() : openAi());
 }

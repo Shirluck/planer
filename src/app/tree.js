@@ -20,12 +20,13 @@ function buildTreeCol(k, folder=null){
     const add = e.target.closest('.n-add'), more = e.target.closest('.n-more');
     if (add) { newFileMenu(add, k, id); return; }
     if (more) { nodeMenu(k, n, more); return; }
+    if (e.target.closest('.n-title')) { row.focus({preventScroll:true}); return; }
     if (n.type === 'folder') { if (e.detail <= 1) { n.open = !n.open; touch(k); refreshTree(k, id); } return; }
-    row.focus({ preventScroll:true });                       // файл: щелчок выделяет, двойной щелчок открывает
+    openFile(k,id);
   });
   list.addEventListener('dblclick', e => {
-    const row = e.target.closest('.node.page'); if (!row || e.target.closest('.rename, button')) return;
-    openFile(k, row.dataset.id);
+    const row = e.target.closest('.n-title')?.closest('.node');
+    if (row) startRename(k, row.dataset.id);
   });
   list.addEventListener('keydown', e => {
     if (!e.target.classList.contains('node')) return;
@@ -80,23 +81,41 @@ function openNodeBoard(k, id, focusTitle){
   closeMenu(); closeEditor(true);
   Promise.resolve(boardApi.open(ownerKey(loc.node))).then(() => { if (focusTitle) { const t = document.querySelector('.bd-title'); if (t) t.focus(); } });
 }
-function renderNode(k, n, depth, parent){
+function treeSymbol(n){
+  const fallback=()=>icon(Object.hasOwn(IC,n.glyph)?n.glyph:n.type==='folder'?'folder':n.kind==='board'?'board':'file',19);
+  if(!n.logoId)return fallback();
+  const img=h('img',{src:'media://'+n.logoId,alt:'',loading:'lazy',draggable:'false'});
+  img.onerror=()=>img.replaceWith(fallback());
+  return img;
+}
+function renderNode(k, n, depth, parent, inherited=null){
   const isF = n.type === 'folder', isBoard = !isF && n.kind === 'board';
   const todos = isF || isBoard ? [] : n.blocks.filter(b => b.t === 'todo');
   const meta = isF ? (countNodes(n.children) || '') : isBoard ? (n.boardCount ? String(n.boardCount) : '') : (todos.length ? todos.filter(b => b.done).length + '/' + todos.length : '');
   const kindName = isBoard ? 'Доска' : 'Текстовый документ';
   const row = h('div', { class:'node ' + n.type + (isBoard ? ' kind-board' : isF ? '' : ' kind-text') + (isF && n.open ? ' open' : ''), draggable:'true', 'data-id':n.id, style:'--d:' + depth, tabindex:'0', role:'treeitem',
-      title:isF ? null : kindName + ' — дважды щёлкните, чтобы открыть', 'aria-label':isF ? null : kindName + ': ' + (n.title || 'Без названия') },
+      title:isF ? 'Свернуть или раскрыть' : 'Открыть · '+kindName, 'aria-label':(isF?'Папка':kindName) + ': ' + (n.title || 'Без названия'), 'aria-expanded':isF?String(!!n.open):null },
     h('span', { class:'caret' }, icon('chev', 14)),
-    h('span', { class:'n-ico',style:n.tint?'color:'+n.tint:null }, icon(Object.hasOwn(IC,n.glyph)?n.glyph:isF?'folder':isBoard?'board':'file',17)),
-    h('span', { class:'n-title' + (n.title ? '' : ' ph') }, n.title || 'Без названия'),
+    h('span', { class:'n-ico' }, treeSymbol(n)),
+    h('span', { class:'n-title' + (n.title ? '' : ' ph'),title:(n.title||'Без названия')+' · Двойной щелчок для переименования' }, n.title || 'Без названия'),
+    !isF && (n.logoId || n.glyph) ? h('span',{class:'tile-type','data-count':meta||null},isBoard?'Доска':'Текст') : null,
     meta !== '' ? h('span', { class:'n-meta', title:isBoard ? 'Карточек на доске' : null }, meta) : null,
     h('span', { class:'n-acts' },
       isF ? h('button', { class:'n-add', type:'button', 'aria-label':'Новый файл в папке', title:'Новый файл в папке' }, icon('plus', 15)) : null,
       h('button', { class:'n-more', type:'button', 'aria-label':'Ещё', title:'Ещё' }, icon('more', 16))));
+  const skin=n.brand||inherited;
+  if(!isF&&skin)PlanerBrand.apply(row,skin);
+  if(n.tint)row.style.setProperty('--symbol',n.tint);
+  if(isF){
+    const group=h('div',{class:'folder-group','data-folder-id':n.id});
+    if(skin)PlanerBrand.apply(group,skin);
+    parent.append(group);parent=group;
+  }
   parent.append(row);
   if (isF && n.open) {
-    if (n.children.length) n.children.forEach(ch => renderNode(k, ch, depth + 1, parent));
+    const grid=h('div',{class:'tree-tiles'});
+    parent.append(grid);parent=grid;
+    if (n.children.length) n.children.forEach(ch => renderNode(k, ch, depth + 1, parent, ch.type==='folder'&&!skin?.inherit?null:skin));
     else parent.append(h('div', { class:'node-empty', style:'--d:' + (depth + 1) }, 'Пока пусто'));
   }
 }
@@ -105,7 +124,8 @@ function nodeMenu(k, n, anchor){
   const isF = n.type === 'folder', isBoard = !isF && n.kind === 'board';
   const textLeft = !isF && isBoard && (n.blocks.some(b => b.text.trim()));
   openMenu(anchor, [
-    {icon:'palette',label:'Значок и цвет',run:()=>nodeAppearance(k,n)},
+    {icon:'palette',label:'Оформление',run:()=>nodeAppearance(k,n)},
+    {sep:true},
     isF ? { icon:'file', label:'Новый текстовый документ', run:() => addNode(k, n.id, 'page', 'text') } : { icon:isBoard ? 'board' : 'file', label:'Открыть', run:() => openFile(k, n.id) },
     isF ? { icon:'board', label:'Новая доска', run:() => addNode(k, n.id, 'page', 'board') } : null,
     isF ? { icon:'folderplus', label:'Новая подпапка', run:() => addNode(k, n.id, 'folder') } : null,
@@ -158,17 +178,54 @@ function moveNode(k, id, toKey){
 }
 
 function nodeAppearance(k,n){
-  const dlg=h('dialog',{class:'pattern-box','aria-label':'Значок и цвет'});
+  const dlg=h('dialog',{class:'pattern-box tree-style','aria-label':'Оформление'});
   const choices={folder:'Папка',file:'Документ',board:'Доска',target:'Цель',bulb:'Идея',film:'Видео',palette:'Дизайн',globe:'Сайт',clock:'Время',cal:'Календарь'};
-  let glyph=n.glyph||'',tint=n.tint;
+  let glyph=n.glyph||'',tint=n.tint,logoId=n.logoId,request=0;
+  const preview=h('div',{class:'style-preview'});
   const picker=h('input',{type:'color',value:tint||'#638edb','aria-label':'Цвет значка',oninput:e=>{tint=e.target.value;paint();}});
-  const grid=h('div',{class:'glyph-grid'});
-  function paint(){grid.replaceChildren(...Object.entries(choices).map(([id,label])=>h('button',{type:'button',title:label,'aria-label':label,'aria-pressed':String(glyph===id),style:tint?'color:'+tint:null,onclick:()=>{glyph=id;paint();}},icon(id,20))));}
-  function save(){const undo=undoer([k]);delete n.glyph;delete n.tint;if(glyph)n.glyph=glyph;if(tint)n.tint=tint;touch(k);refreshTree(k,n.id);dlg.close();toast('Значок изменён',undo);}
-  dlg.append(h('h2',{},'Значок и цвет'),grid,h('label',{},'Цвет ',picker),
-    h('button',{class:'tb-btn',onclick:()=>{glyph='';tint=null;save();}},'По умолчанию'),
-    h('button',{class:'tb-btn',onclick:save},'Сохранить'),h('button',{class:'tb-btn',onclick:()=>dlg.close()},'Отмена'));
-  paint();dlg.onclose=()=>dlg.remove();document.body.append(dlg);dlg.showModal();
+  const grid=h('div',{class:'glyph-grid'}),status=h('p',{role:'status'});
+  const saveBtn=h('button',{class:'tb-btn',onclick:save},'Сохранить');
+  function paint(){
+    preview.style.color=tint||'var(--text)';
+    preview.replaceChildren(treeSymbol({...n,glyph,logoId}),h('strong',{},n.title||'Без названия'));
+    grid.replaceChildren(...Object.entries(choices).map(([id,label])=>h('button',{type:'button',title:label,'aria-label':label,'aria-pressed':String(!logoId&&glyph===id),style:tint?'color:'+tint:null,onclick:()=>{request++;saveBtn.disabled=false;status.textContent='';glyph=id;logoId=null;paint();}},icon(id,20))));
+  }
+  async function loadLogo(load){
+    const seq=++request;
+    status.textContent='Загружаем…';saveBtn.disabled=true;
+    try{
+      const id=await load();
+      if(seq!==request)return;
+      if(!id)throw Error();
+      logoId=id;glyph='';paint();status.textContent='Цвет меняет акцент, логотип сохраняет свои цвета.';
+    }catch{if(seq===request)status.textContent='Не удалось загрузить логотип. Проверьте файл или подключение.';}
+    finally{if(seq===request)saveBtn.disabled=false;}
+  }
+  const file=h('input',{type:'file',accept:'image/png,image/jpeg,image/svg+xml,image/webp,image/gif,image/avif','aria-label':'Свой логотип',onchange:()=>{
+    const f=file.files[0];file.value='';if(!f)return;
+    if(f.size>5*1024*1024){status.textContent='Выберите изображение до 5 МБ.';return;}
+    loadLogo(async()=>{
+      const [r]=await window.electronAPI.media.importFiles([f],newId());
+      return r?.ok&&r.meta.kind==='image'?r.meta.id:null;
+    });
+  }});
+  const brand=PlanerBrand.editor(n);
+  function save(){
+    const node=findNode(k,n.id)?.node;if(!node){dlg.close();return;}
+    const undo=undoer([k]);delete node.brand;if(brand.value())node.brand=brand.value();delete node.glyph;delete node.tint;delete node.logoId;
+    if(glyph)node.glyph=glyph;if(tint)node.tint=tint;if(logoId)node.logoId=logoId;
+    touch(k);refreshTree(k,n.id);dlg.close();toast('Оформление изменено',undo);
+  }
+  const brands={figma:'Figma','adobe-after-effects':'After Effects','adobe-premiere':'Premiere Pro','adobe-photoshop':'Photoshop',blender:'Blender',notion:'Notion',github:'GitHub',youtube:'YouTube'};
+  const actions=h('div',{class:'style-actions'},
+    h('button',{class:'tb-btn',onclick:()=>{request++;glyph='';tint=null;logoId=null;brand.reset();save();}},'По умолчанию'),
+    saveBtn,h('button',{class:'tb-btn',onclick:()=>dlg.close()},'Отмена'));
+  dlg.append(h('h2',{},'Оформление'),preview,brand.root,grid,
+    h('div',{class:'style-colors'},...['#eb8153','#eda83b','#4db879','#30bdbc','#638edb','#a389ed','#e56ea3'].map(c=>h('button',{style:'background:'+c,'aria-label':c,onclick:()=>{picker.value=tint=c;paint();}})),picker),
+    h('h2',{},'Свой логотип'),file,
+    h('details',{},h('summary',{},'Логотипы из интернета · Iconify'),...Object.entries(brands).map(([id,name])=>h('button',{class:'tb-btn',onclick:()=>loadLogo(()=>window.electronAPI.treeLogo(id))},name))),
+    status,actions);
+  paint();dlg.onclose=()=>{brand.stop();dlg.remove();};document.body.append(dlg);dlg.showModal();
 }
 let draggedTreeNode=null,treeMarker=null;
 function clearTreeMarker(){if(treeMarker)delete treeMarker.dataset.drop;treeMarker=null;}
@@ -183,12 +240,14 @@ function enableTreeDrag(list,k,rootId){
     if(!draggedTreeNode)return null;
     const source=findNode(draggedTreeNode.k,draggedTreeNode.id);
     const row=e.target.closest('.node');
-    const dest=row?findNode(k,row.dataset.id):rootId?findNode(k,rootId):null;
+    const group=e.target.closest('.folder-group');
+    const destId=row?.dataset.id||group?.dataset.folderId||rootId;
+    const dest=destId?findNode(k,destId):null;
     if(!source || (dest&&(dest.node===source.node||dest.path.includes(source.node))))return null;
     const rect=row?.getBoundingClientRect(),part=rect?(e.clientY-rect.top)/rect.height:0.5;
     const inside=!row || (dest?.node.type==='folder'&&part>=0.25&&part<=0.75);
     const arr=inside?(dest?dest.node.children:S[k].nodes):dest.arr;
-    return {source,dest,arr,mark:row||list,where:inside?'inside':part<0.5?'before':'after'};
+    return {source,dest,arr,mark:row||group||list,where:inside?'inside':part<0.5?'before':'after'};
   }
   list.addEventListener('dragover',e=>{
     const t=target(e);clearTreeMarker();if(!t)return;

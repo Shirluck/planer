@@ -97,7 +97,7 @@ function spCommands(){
     { title:'Новая доска в «Идеях»', text:'холст создать', ico:'board', run:() => addNode('ideas', null, 'page', 'board') },
     TM.api ? { title:'Таймеры', text:'фокус помодоро перерыв', ico:'timer', run:() => openTimers() } : null,
     ...((TM.st && TM.st.presets) || []).map(p => ({ title:'Запустить таймер «' + p.title + '» — ' + fmtDuration(p.ms), text:'таймер старт', ico:'play', run:() => TM.api.start({ presetId:p.id }) })),
-    sample ? { title:'Открыть ассистента', text:'ии claude помощник', ico:'spark', run:() => openAi() } : null,
+    sample ? { title:'Открыть ассистента', text:'ии chatgpt codex помощник', ico:'spark', run:() => openAi() } : null,
     ea && ea.ui ? { title:'Настройки и оформление', text:'тема размер компактный автозапуск', ico:'gear', run:() => openSettings() } : null,
     ea && ea.ui ? { title:'Тема: светлая', text:'оформление светлый', ico:'sun', run:() => setUi({ theme:'light' }) } : null,
     ea && ea.ui ? { title:'Тема: тёмная', text:'оформление темный ночь', ico:'moon', run:() => setUi({ theme:'dark' }) } : null,

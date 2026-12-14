@@ -13,8 +13,8 @@ function tmpDataDir(tag) { return fs.mkdtempSync(path.join(os.tmpdir(), 'planer-
 function rmDir(d) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) {} }
 
 async function launch(dataDir, opts = {}) {
-  // Вместо настоящего Claude Code — поддельный (tests/fake-claude.js): автотесты не тратят лимиты и не ходят в сеть.
-  const env = { ...process.env, PLANER_DATA_DIR: dataDir, PLANER_TEST: '1', PLANER_CLAUDE_CMD: JSON.stringify([process.execPath, path.join(__dirname, 'fake-claude.js')]), ...(opts.env || {}) };
+  // Вместо настоящего Codex — поддельный (tests/fake-codex.js): автотесты не тратят лимиты и не ходят в сеть.
+  const env = { ...process.env, PLANER_DATA_DIR: dataDir, PLANER_TEST: '1', PLANER_CODEX_CMD: JSON.stringify([process.execPath, path.join(__dirname, 'fake-codex.js')]), ...(opts.env || {}) };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = opts.executablePath
     ? await _electron.launch({ executablePath: opts.executablePath, args: [], env })
@@ -65,7 +65,7 @@ async function addPage(page, k, title, kind = 'board') {
 }
 // Доска открывается двойным щелчком по названию файла-доски.
 async function openBoard(page, pageId) {
-  await page.locator('.node[data-id="' + pageId + '"] .n-title').dblclick();
+  await page.locator('.node[data-id="' + pageId + '"] .n-ico').click();
   await expect(page.locator('.bd-sheet')).toBeVisible();
 }
 const isoDay = (offset = 0) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };

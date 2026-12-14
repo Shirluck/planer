@@ -153,7 +153,7 @@ test.describe.serial('Скриншоты', () => {
     // пустая доска
     await page.keyboard.press('Escape');
     const t2 = page.locator('.col[data-key=ideas] .node.page').first();
-    await t2.locator('.n-title').dblclick();
+    await t2.locator('.n-ico').click();
     await shot('board-empty-light');
     await scheme('dark'); await shot('board-empty-dark'); await scheme('light');
     await page.keyboard.press('Escape');
@@ -265,7 +265,7 @@ test.describe.serial('Скриншоты', () => {
     await setSize(app, 1280, 800);
     // заметка
     const nid = await addPage(page, 'ideas', 'Сценарий ролика', 'text');
-    await page.locator('.node[data-id="' + nid + '"] .n-title').dblclick();
+    await page.locator('.node[data-id="' + nid + '"] .n-ico').click();
     await page.locator('.ne .nb').first().click();
     await page.evaluate(() => {
       const dt = new DataTransfer();

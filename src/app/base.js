@@ -130,7 +130,7 @@ function defaults(k){
 function normalize(k, d){
   if (k === 'cal') return normCal(d);
   d = d || {};
-  return { nodes:(d.nodes || []).map(normNode) };
+  return { nodes:(d.nodes || []).map(normNode), ...(k==='plans'&&Array.isArray(d.brands)?{brands:d.brands.map(PlanerCore.normBrand).filter(Boolean)}:{}) };
 }
 const S = {};
 KEYS.forEach(k => S[k] = defaults(k));

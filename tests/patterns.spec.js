@@ -22,7 +22,7 @@ test('ежедневный набор, шаблон блоков и перено
     expect(await page.evaluate(()=>dayBlocks(addDays(todayKey(),1))[0].title)).toBe('Утро');
     await page.keyboard.press('Escape');
     const src=page.locator('.node[data-id=src]'),dst=page.locator('.node[data-id=dst]');
-    await src.hover();await src.locator('.n-more').click();await page.getByText('Значок и цвет',{exact:true}).click();
+    await src.hover();await src.locator('.n-more').click();await page.getByText('Оформление',{exact:true}).click();
     await page.getByLabel('Видео',{exact:true}).click();await page.getByLabel('Цвет значка').fill('#ab2345');await page.getByText('Сохранить',{exact:true}).click();
     await src.dragTo(dst);
     await expect(page.locator('.col[data-key=ideas] .node[data-id=src]')).toBeVisible();

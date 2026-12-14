@@ -178,23 +178,21 @@ test('ассистент создаёт блок времени и кладёт 
   try {
     await app.evaluate(({ ipcMain }) => {
       globalThis.__reqs = [];
-      ipcMain.removeHandler('key:has'); ipcMain.handle('key:has', () => true);
-      ipcMain.removeHandler('anthropic');
-      ipcMain.handle('anthropic', (_e, _rid, body) => {
+      ipcMain.removeHandler('cc:run');
+      ipcMain.handle('cc:run', (_e, _rid, body) => {
         globalThis.__reqs.push(JSON.parse(JSON.stringify(body)));
-        const n = globalThis.__reqs.length, use = (id, name, input) => ({ ok: true, status: 200, data: { stop_reason: 'tool_use', content: [{ type: 'tool_use', id, name, input }] } });
+        const n = globalThis.__reqs.length, use = (id, name, input) => ({ ok: true, structured:{reply:'',tool_calls:[{name,input}]} });
         if (n === 1) return use('t1', 'add_time_block', { date: 'today', from: '10:00', to: '12:00', title: 'Работа', color: 'green' });
-        if (n === 2) { const r = JSON.parse(body.messages[body.messages.length - 1].content[0].content); return use('t2', 'add_task', { date: 'today', text: 'Отчёт', block: r.id }); }
-        return { ok: true, status: 200, data: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Готово.' }] } };
+        if (n === 2) { const r = JSON.parse(body.content.find(x=>x.text.includes(' → ')).text.split(' → ').at(-1)); return use('t2', 'add_task', { date: 'today', text: 'Отчёт', block: r.id }); }
+        return { ok: true, structured:{reply:'Готово.',tool_calls:[]} };
       });
     });
-    await page.evaluate(() => window.electronAPI.ai.set({ mode: 'api' }));   // этот сценарий — через ключ API
     await page.click('#aiBtn');
     await page.fill('.ai-in', 'Сделай блок с 10 до 12 «Работа» и положи туда отчёт');
     await page.keyboard.press('Enter');
     await expect(page.locator('.msg.bot').last()).toContainText('Готово', { timeout: 20000 });
     await expect(page.locator(today + ' .tblock[data-color=green] .item .txt')).toHaveValue('Отчёт');
     const reqs = await app.evaluate(() => globalThis.__reqs);
-    expect(reqs[0].tools.map(t => t.name)).toContain('add_time_block');
+    expect(reqs[0].toolNames).toContain('add_time_block');
   } finally { await closeApp(app); rmDir(dir); }
 });

@@ -1,4 +1,4 @@
-// Файлы «Основных планов» и «Идей»: текст или доска, открытие двойным щелчком; превью ссылок на доске; трей.
+// Файлы «Основных планов» и «Идей»: текст или доска, открытие по плитке; превью ссылок на доске; трей.
 const { test, expect } = require('@playwright/test');
 const http = require('http');
 const path = require('path');
@@ -34,11 +34,14 @@ test('тип файла: текст или доска, иконки, двойн�
     await text.locator('.n-title').click();
     await expect(text).toBeFocused();
     await expect(page.locator('.sheet, .bd-sheet')).toHaveCount(0);
-    // двойной щелчок открывает по типу
     await text.locator('.n-title').dblclick();
+    await expect(page.locator(plans+' .rename')).toBeFocused();
+    await page.keyboard.press('Escape');
+    // щелчок по значку открывает по типу
+    await text.locator('.n-ico').click();
     await expect(page.locator('.sheet .title-in')).toHaveValue('Способ повысить доход');
     await page.keyboard.press('Escape');
-    await board.locator('.n-title').dblclick();
+    await board.locator('.n-ico').click();
     await expect(page.locator('.bd-sheet')).toBeVisible();
     await expect(page.locator('.bd-title')).toHaveValue('Развитие и техники');
     await page.keyboard.press('Escape');
@@ -51,13 +54,13 @@ test('тип файла: текст или доска, иконки, двойн�
     await text.hover(); await text.locator('.n-more').click();
     await page.click('.menu-it:has-text("Сделать доской")');
     await expect(text).toHaveClass(/kind-board/);
-    await text.locator('.n-title').dblclick();
+    await text.locator('.n-ico').click();
     await expect(page.locator('.bd-sheet')).toBeVisible();
     await page.keyboard.press('Escape');
     await text.hover(); await text.locator('.n-more').click();
     await page.click('.menu-it:has-text("Сделать текстовым документом")');
     await expect(text).toHaveClass(/kind-text/);
-    await text.locator('.n-title').dblclick();
+    await text.locator('.n-ico').click();
     await expect(page.locator('.ne .nb').first()).toHaveText('Первая мысль');
     await page.keyboard.press('Escape');
     expect(errors).toEqual([]);
@@ -152,4 +155,28 @@ test('крестик и «свернуть» убирают окно в трей
     await Promise.race([done, new Promise((_, rej) => setTimeout(() => rej(new Error('app did not quit')), 15000))]);
     exited = true;
   } finally { if (!exited) await closeApp(app); rmDir(dir); }
+});
+
+test('плитки в папке, переименование и свой логотип после перезапуска',async()=>{
+  const dir=tmpDataDir('tiles');let {app,page}=await launch(dir);
+  try{
+    await page.evaluate(()=>{
+      S.plans.nodes=[{id:'folder1',type:'folder',title:'Проект',open:true,children:[
+        {id:'item1',type:'page',kind:'board',title:'Доска проекта',blocks:[]}
+      ]}];touch('plans');refreshTree('plans');
+    });
+    const folder=page.locator('.node[data-id=folder1]');
+    await folder.locator('.n-title').dblclick();
+    await folder.locator('.rename').fill('Работа');
+    await page.keyboard.press('Enter');
+    await page.locator('.tree-tiles .n-more').click();
+    await page.locator('.menu-it').filter({hasText:'Оформление'}).click();
+    await page.getByLabel('Свой логотип').setInputFiles(fx('photo.png'));
+    await expect(page.locator('.style-preview img')).toBeVisible();
+    await page.locator('.tree-style').getByText('Сохранить',{exact:true}).click();
+    await closeApp(app);({app,page}=await launch(dir));
+    await expect(page.locator('.node[data-id=folder1] .n-title')).toHaveText('Работа');
+    await expect(page.locator('.tree-tiles .tile-type')).toHaveText('Доска');
+    await expect.poll(()=>page.locator('.tree-tiles img').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
+  }finally{await closeApp(app);rmDir(dir);}
 });
