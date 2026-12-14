@@ -70,10 +70,20 @@
     if (t === 'callout') o.emoji = typeof b.emoji === 'string' && b.emoji.trim() && b.emoji.length <= 8 ? b.emoji.trim() : '💡';
     return o;
   }
+  const BRAND_ICONS=['planner','folder','file','board','code','text','pencil','list','check','link','copy','film','frame','palette','target','bulb','spark','globe','clock','cal'];
   function normBrand(b) {
     if(!b||!['background','gradient','tile','accent','ink'].every(k=>typeof b[k]==='string'&&/^#[a-f0-9]{6}$/i.test(b[k])))return null;
     const clamp=(v,max,def=0)=>Number.isFinite(v)?Math.min(max,Math.max(0,Math.round(v))):def;
-    return {name:String(b.name||'Мой стиль').slice(0,48),background:b.background,gradient:b.gradient,tile:b.tile,accent:b.accent,ink:b.ink,
+    const color=(value,fallback)=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)?value:fallback;
+    const path=typeof b.path==='string'&&b.path.length<=500&&/^[Mm][MmLlHhVvCcSsQqTtAaZz0-9., +\-]+$/.test(b.path)?b.path:'';
+    const glyph=BRAND_ICONS.includes(b.glyph)||b.glyph==='custom'&&path?b.glyph:'';
+    return {glyph,path:glyph==='custom'?path:'',manual:!!b.manual,
+      fileGlyph:BRAND_ICONS.includes(b.fileGlyph)?b.fileGlyph:'',
+      boardGlyph:BRAND_ICONS.includes(b.boardGlyph)?b.boardGlyph:'',
+      header:color(b.header,b.background),canvas:color(b.canvas,b.tile),badge:color(b.badge,b.background),
+      fileColor:color(b.fileColor,b.accent),boardColor:color(b.boardColor,b.accent),
+      layout:['rail','band','flat'].includes(b.layout)?b.layout:'flat',
+      name:String(b.name||'Мой стиль').slice(0,48),background:b.background,gradient:b.gradient,tile:b.tile,accent:b.accent,ink:b.ink,
       motif:['stripes','grid','dots','plain','slash'].includes(b.motif)?b.motif:'plain',
       radius:clamp(b.radius,24,12),angle:clamp(b.angle,360,135),outline:clamp(b.outline,3,1),bold:!!b.bold,
       intensity:clamp(b.intensity,100,85),inherit:b.inherit!==false};
@@ -384,7 +394,7 @@
     newId, DATE_RE, TIME_RE, BLOCK_TYPES, BLOCK_COLOR_IDS, INDENTABLE, blockType,
     parseInline, inlineToMd, mdEscape, mdPlain, blocksToMarkdown, markdownToBlocks,
     pad2, dkey, todayKey, parseKey, isDateKey, addDays, mondayOf, monthOf, addMonths, cap, plural,
-    normTask, normTimeBlock, normBlock, normNode, normBrand, normCal, parseNewTask,
+    normTask, normTimeBlock, normBlock, normNode, normBrand, BRAND_ICONS, normCal, parseNewTask,
     normSearch, searchTokens, matchScore, matchRanges, snippet, search,
     SOUNDS, TIMER_MIN, TIMER_MAX, fmtClock, fmtDuration, parseDuration, DEFAULT_PRESETS, normPreset, normTimers
   };

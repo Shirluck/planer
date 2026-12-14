@@ -781,3 +781,22 @@ body:has(.tsel-bar) .toast{bottom:78px}   /* уведомление не зак�
 .tree-style .style-actions button:nth-child(2){background:var(--ink);color:var(--ink-text)}
 .brand-options button[aria-pressed=true]{background:var(--ink);color:var(--ink-text)}
 .tree .page.branded{--detail:color-mix(in srgb,var(--brand-accent) 8%,transparent)}
+.tree .branded>.folder{background:color-mix(in srgb,var(--brand-header) var(--brand-amount),var(--panel))}
+.tree .branded>.folder .n-ico{color:var(--symbol)}
+.tree .has-emblem>.folder .n-ico{width:30px;height:30px;background:var(--brand-badge);border-radius:8px;color:var(--brand-on-badge)}
+.tree .branded.page{--symbol:var(--brand-icon)}
+.tree .branded.page .n-ico{border-radius:7px;width:26px;height:26px;background:color-mix(in srgb,var(--symbol) 12%,transparent)}
+.tree .branded[data-layout=rail]{border-left:4px solid var(--edge)}
+.tree .branded[data-layout=rail]>.folder{padding-block:6px}
+.tree .branded[data-layout=band]>.folder{padding-block:9px;border-radius:max(4px,calc(var(--brand-radius) - 4px))}
+.tree .branded[data-layout=band]>.tree-tiles{padding-top:6px}
+.tree .page.branded[data-layout=band]{border-top:3px solid var(--symbol)}
+.tree .branded .planner-mark,.brand-options .planner-mark{height:18px;width:18px;flex:none}
+.brand-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.brand-options .tb-btn{display:flex;justify-content:center;gap:6px;align-items:center;overflow-wrap:anywhere;line-height:1.25;font-size:12px;min-width:0;padding:8px 5px;margin:5px 0}
+.brand-options button[aria-pressed=true]{outline:2px solid var(--text);outline-offset:1px}
+.brand-swatches{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));font-size:11px}
+.brand-swatches input[type=color]{width:90%;padding:0;cursor:pointer}
+.tree-style .glyph-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+.tree-style .glyph-grid button{display:grid;place-items:center}
+.tree-style .glyph-grid .planner-mark{width:19px;height:19px}

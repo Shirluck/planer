@@ -81,7 +81,17 @@ function openNodeBoard(k, id, focusTitle){
   closeMenu(); closeEditor(true);
   Promise.resolve(boardApi.open(ownerKey(loc.node))).then(() => { if (focusTitle) { const t = document.querySelector('.bd-title'); if (t) t.focus(); } });
 }
-function treeSymbol(n){
+function treeSymbol(n,skin=n.brand){
+  const primary=skin&&n.brand===skin;
+  const glyph=skin?.intensity&&(primary?!skin.manual&&skin.glyph:!n.logoId&&!n.glyph&&(n.type==='folder'?null:n.kind==='board'?skin.boardGlyph:skin.fileGlyph));
+  if(glyph==='planner')return h('span',{class:'logo planner-mark','aria-hidden':'true'},...[1,2,3,4].map(()=>h('i')));
+  if(glyph==='custom'&&skin.path){
+    const svg=icon('file',20),p=document.createElementNS(svg.namespaceURI,'path');
+    p.setAttribute('d',skin.path);svg.replaceChildren(p);svg.setAttribute('stroke-width','1.8');
+    return svg;
+  }
+  if(glyph&&Object.hasOwn(IC,glyph))return icon(glyph,19);
+  if(!glyph&&n.glyph==='planner'&&!n.logoId)return h('span',{class:'logo planner-mark','aria-hidden':'true'},...[1,2,3,4].map(()=>h('i')));
   const fallback=()=>icon(Object.hasOwn(IC,n.glyph)?n.glyph:n.type==='folder'?'folder':n.kind==='board'?'board':'file',19);
   if(!n.logoId)return fallback();
   const img=h('img',{src:'media://'+n.logoId,alt:'',loading:'lazy',draggable:'false'});
@@ -92,20 +102,20 @@ function renderNode(k, n, depth, parent, inherited=null){
   const isF = n.type === 'folder', isBoard = !isF && n.kind === 'board';
   const todos = isF || isBoard ? [] : n.blocks.filter(b => b.t === 'todo');
   const meta = isF ? (countNodes(n.children) || '') : isBoard ? (n.boardCount ? String(n.boardCount) : '') : (todos.length ? todos.filter(b => b.done).length + '/' + todos.length : '');
+  const skin=n.brand||inherited;
   const kindName = isBoard ? 'Доска' : 'Текстовый документ';
   const row = h('div', { class:'node ' + n.type + (isBoard ? ' kind-board' : isF ? '' : ' kind-text') + (isF && n.open ? ' open' : ''), draggable:'true', 'data-id':n.id, style:'--d:' + depth, tabindex:'0', role:'treeitem',
       title:isF ? 'Свернуть или раскрыть' : 'Открыть · '+kindName, 'aria-label':(isF?'Папка':kindName) + ': ' + (n.title || 'Без названия'), 'aria-expanded':isF?String(!!n.open):null },
     h('span', { class:'caret' }, icon('chev', 14)),
-    h('span', { class:'n-ico' }, treeSymbol(n)),
+    h('span', { class:'n-ico' }, treeSymbol(n,skin)),
     h('span', { class:'n-title' + (n.title ? '' : ' ph'),title:(n.title||'Без названия')+' · Двойной щелчок для переименования' }, n.title || 'Без названия'),
-    !isF && (n.logoId || n.glyph) ? h('span',{class:'tile-type','data-count':meta||null},isBoard?'Доска':'Текст') : null,
+    !isF && (n.logoId || n.glyph || skin?.glyph || skin?.boardGlyph || skin?.fileGlyph) ? h('span',{class:'tile-type','data-count':meta||null},isBoard?'Доска':'Текст') : null,
     meta !== '' ? h('span', { class:'n-meta', title:isBoard ? 'Карточек на доске' : null }, meta) : null,
     h('span', { class:'n-acts' },
       isF ? h('button', { class:'n-add', type:'button', 'aria-label':'Новый файл в папке', title:'Новый файл в папке' }, icon('plus', 15)) : null,
       h('button', { class:'n-more', type:'button', 'aria-label':'Ещё', title:'Ещё' }, icon('more', 16))));
-  const skin=n.brand||inherited;
   if(!isF&&skin)PlanerBrand.apply(row,skin);
-  if(n.tint)row.style.setProperty('--symbol',n.tint);
+  if(n.tint&&(!n.brand?.glyph||n.brand.manual))row.style.setProperty('--symbol',n.tint);
   if(isF){
     const group=h('div',{class:'folder-group','data-folder-id':n.id});
     if(skin)PlanerBrand.apply(group,skin);
@@ -179,16 +189,19 @@ function moveNode(k, id, toKey){
 
 function nodeAppearance(k,n){
   const dlg=h('dialog',{class:'pattern-box tree-style','aria-label':'Оформление'});
-  const choices={folder:'Папка',file:'Документ',board:'Доска',target:'Цель',bulb:'Идея',film:'Видео',palette:'Дизайн',globe:'Сайт',clock:'Время',cal:'Календарь'};
+  const choices={planner:'Планер',folder:'Папка',file:'Документ',board:'Доска',target:'Цель',bulb:'Идея',film:'Видео',palette:'Дизайн',globe:'Сайт',clock:'Время',cal:'Календарь',code:'Код'};
   let glyph=n.glyph||'',tint=n.tint,logoId=n.logoId,request=0;
   const preview=h('div',{class:'style-preview'});
-  const picker=h('input',{type:'color',value:tint||'#638edb','aria-label':'Цвет значка',oninput:e=>{tint=e.target.value;paint();}});
+  const picker=h('input',{type:'color',value:tint||'#638edb','aria-label':'Цвет значка',oninput:e=>{tint=e.target.value;brand.tint(tint);paint(false);}});
   const grid=h('div',{class:'glyph-grid'}),status=h('p',{role:'status'});
   const saveBtn=h('button',{class:'tb-btn',onclick:save},'Сохранить');
-  function paint(){
-    preview.style.color=tint||'var(--text)';
-    preview.replaceChildren(treeSymbol({...n,glyph,logoId}),h('strong',{},n.title||'Без названия'));
-    grid.replaceChildren(...Object.entries(choices).map(([id,label])=>h('button',{type:'button',title:label,'aria-label':label,'aria-pressed':String(!logoId&&glyph===id),style:tint?'color:'+tint:null,onclick:()=>{request++;saveBtn.disabled=false;status.textContent='';glyph=id;logoId=null;paint();}},icon(id,20))));
+  function draft(){return {...n,glyph,logoId,tint};}
+  function paint(manual=true){
+    if(manual)brand.override();
+    const skin=brand.value();
+    preview.style.color=skin?.glyph&&!skin.manual?skin.accent:tint||'var(--text)';
+    preview.replaceChildren(treeSymbol({...draft(),brand:skin}),h('strong',{},n.title||'Без названия'));
+    grid.replaceChildren(...Object.entries(choices).map(([id,label])=>h('button',{type:'button',title:label,'aria-label':label,'aria-pressed':String(!logoId&&glyph===id&&(!skin?.glyph||skin.manual)),style:tint?'color:'+tint:null,onclick:()=>{request++;saveBtn.disabled=false;status.textContent='';glyph=id;logoId=null;paint();}},id==='planner'?treeSymbol({glyph:id}):icon(id,20))));
   }
   async function loadLogo(load){
     const seq=++request;
@@ -198,7 +211,7 @@ function nodeAppearance(k,n){
       if(seq!==request)return;
       if(!id)throw Error();
       logoId=id;glyph='';paint();status.textContent='Цвет меняет акцент, логотип сохраняет свои цвета.';
-    }catch{if(seq===request)status.textContent='Не удалось загрузить логотип. Проверьте файл или подключение.';}
+    }catch{if(seq===request)status.textContent='Не удалось загрузить логотип. Проверьте формат изображения.';}
     finally{if(seq===request)saveBtn.disabled=false;}
   }
   const file=h('input',{type:'file',accept:'image/png,image/jpeg,image/svg+xml,image/webp,image/gif,image/avif','aria-label':'Свой логотип',onchange:()=>{
@@ -209,23 +222,21 @@ function nodeAppearance(k,n){
       return r?.ok&&r.meta.kind==='image'?r.meta.id:null;
     });
   }});
-  const brand=PlanerBrand.editor(n);
+  const brand=PlanerBrand.editor(n,draft,()=>paint(false));
   function save(){
     const node=findNode(k,n.id)?.node;if(!node){dlg.close();return;}
     const undo=undoer([k]);delete node.brand;if(brand.value())node.brand=brand.value();delete node.glyph;delete node.tint;delete node.logoId;
     if(glyph)node.glyph=glyph;if(tint)node.tint=tint;if(logoId)node.logoId=logoId;
     touch(k);refreshTree(k,n.id);dlg.close();toast('Оформление изменено',undo);
   }
-  const brands={figma:'Figma','adobe-after-effects':'After Effects','adobe-premiere':'Premiere Pro','adobe-photoshop':'Photoshop',blender:'Blender',notion:'Notion',github:'GitHub',youtube:'YouTube'};
   const actions=h('div',{class:'style-actions'},
     h('button',{class:'tb-btn',onclick:()=>{request++;glyph='';tint=null;logoId=null;brand.reset();save();}},'По умолчанию'),
     saveBtn,h('button',{class:'tb-btn',onclick:()=>dlg.close()},'Отмена'));
   dlg.append(h('h2',{},'Оформление'),preview,brand.root,grid,
-    h('div',{class:'style-colors'},...['#eb8153','#eda83b','#4db879','#30bdbc','#638edb','#a389ed','#e56ea3'].map(c=>h('button',{style:'background:'+c,'aria-label':c,onclick:()=>{picker.value=tint=c;paint();}})),picker),
+    h('div',{class:'style-colors'},...['#eb8153','#eda83b','#4db879','#30bdbc','#638edb','#a389ed','#e56ea3'].map(c=>h('button',{style:'background:'+c,'aria-label':c,onclick:()=>{picker.value=tint=c;brand.tint(c);paint(false);}})),picker),
     h('h2',{},'Свой логотип'),file,
-    h('details',{},h('summary',{},'Логотипы из интернета · Iconify'),...Object.entries(brands).map(([id,name])=>h('button',{class:'tb-btn',onclick:()=>loadLogo(()=>window.electronAPI.treeLogo(id))},name))),
     status,actions);
-  paint();dlg.onclose=()=>{brand.stop();dlg.remove();};document.body.append(dlg);dlg.showModal();
+  paint(false);dlg.onclose=()=>{brand.stop();dlg.remove();};document.body.append(dlg);dlg.showModal();
 }
 let draggedTreeNode=null,treeMarker=null;
 function clearTreeMarker(){if(treeMarker)delete treeMarker.dataset.drop;treeMarker=null;}
